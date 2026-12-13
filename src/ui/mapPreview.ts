@@ -1,0 +1,96 @@
+import { generateMap, type Scenario } from '../game/mapgen';
+import { D_TREE, PLAYER_COLORS, T_DIRT, T_MOUNTAIN, T_ROAD, T_SAND, T_WATER } from '../game/types';
+import { h, hex } from './dom';
+
+const previews = new Map<string, HTMLCanvasElement>();
+
+/** Draw the actual seeded geography, without revealing pickups or guards. */
+export function mapPreview(scenario: Scenario) {
+  const existing = previews.get(scenario.id);
+  if (existing) return existing;
+  const { map, towns } = generateMap({ s: scenario.seed }, 1, scenario);
+  const { terrain, decor, tileH, w } = map;
+  const scale = 6;
+  const canvas = h('canvas');
+  canvas.width = canvas.height = w * scale;
+  canvas.dataset.rivals = String(towns.length - 1);
+  canvas.setAttribute('aria-hidden', 'true');
+  const c = canvas.getContext('2d')!;
+  c.scale(scale, scale);
+  const sea = c.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w * 0.65);
+  sea.addColorStop(0, '#328390');
+  sea.addColorStop(1, '#102a42');
+  c.fillStyle = sea;
+  c.fillRect(0, 0, w, w);
+
+  // Feather the coastline, then paint the relief from north to south.
+  for (let i = 0; i < terrain.length; i++) {
+    if (terrain[i] === T_WATER) continue;
+    c.fillStyle = '#70d1bf22';
+    c.beginPath();
+    c.arc(i % w + 0.5, Math.floor(i / w) + 0.5, 1.75, 0, Math.PI * 2);
+    c.fill();
+  }
+  for (let i = 0; i < terrain.length; i++) {
+    const t = terrain[i];
+    if (t === T_WATER) continue;
+    const x = i % w, y = Math.floor(i / w);
+    const shade = Math.floor(12 * (tileH[i] - 0.2) + 3 * Math.sin(i * 32));
+    c.fillStyle = t === T_MOUNTAIN ? '#847966' : t === T_SAND ? '#daba76'
+      : t === T_DIRT ? '#a28a54' : decor[i] === D_TREE ? '#386446' : 'hsl(82,35%,' + (42 + shade) + '%)';
+    c.fillRect(x, y, 1.06, 1.06);
+  }
+
+  const triangle = (x: number, y: number, radius: number, height: number, color: string) => {
+    c.fillStyle = color;
+    c.beginPath();
+    c.moveTo(x - radius, y);
+    c.lineTo(x, y - height);
+    c.lineTo(x + radius, y);
+    c.fill();
+  };
+  for (let i = 0; i < terrain.length; i++) {
+    const x = i % w + 0.5, y = Math.floor(i / w) + 0.8;
+    if (terrain[i] === T_MOUNTAIN) {
+      const peak = Math.min(3, tileH[i] * 1.22);
+      triangle(x, y, 1.05, peak, '#534e49');
+      triangle(x - 0.2, y - 0.1, 0.66, peak - 0.14, '#b6a88e');
+      if (peak > 1.7) triangle(x, y - peak * 0.66, 0.37, peak * 0.34, '#fff0d1');
+    } else if (decor[i] === D_TREE) {
+      triangle(x, y, 0.76, 1.61, '#123f32');
+      triangle(x - 0.08, y - 0.46, 0.48, 1.24, '#286343');
+    }
+  }
+  for (const [radius, color] of [[0.67, '#70532d'], [0.44, '#ffdb89']] as const) {
+    c.fillStyle = color;
+    terrain.forEach((t, i) => {
+      if (t !== T_ROAD) return;
+      c.beginPath();
+      c.arc(i % w + 0.5, Math.floor(i / w) + 0.5, radius, 0, Math.PI * 2);
+      c.fill();
+    });
+  }
+  towns.forEach(({ x, y }, i) => {
+    c.save();
+    c.translate(x + 0.5, y - 0.5);
+    c.scale(w / 48, w / 48);
+    c.fillStyle = hex(PLAYER_COLORS[i]);
+    c.strokeStyle = '#ffe29d';
+    c.lineWidth = 0.38;
+    c.shadowColor = '#000';
+    c.shadowBlur = 6;
+    c.beginPath();
+    c.arc(0, 0, 2.58, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+    c.shadowBlur = 0;
+    c.fillStyle = '#ffefcc';
+    c.fillRect(-1.32, -0.56, 2.64, 1.56);
+    for (const x of [-1.32, -0.32, 0.68]) c.fillRect(x, -1.22, 0.64, 0.79);
+    c.fillStyle = '#281e1a';
+    c.fillRect(-0.29, 0.14, 0.58, 0.88);
+    c.restore();
+  });
+  previews.set(scenario.id, canvas);
+  return canvas;
+}

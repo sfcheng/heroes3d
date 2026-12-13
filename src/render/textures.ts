@@ -1,0 +1,252 @@
+import * as THREE from 'three';
+import { applyExploration } from './daylight';
+import surfaceUrl from '../art/surfaces.webp';
+import groundUrl from '../art/terrain.webp';
+
+async function loadSheet(url: string) {
+  const image = new Image();
+  image.src = url;
+  await image.decode();
+  return image;
+}
+const [surfaces, terrain] = await Promise.all([loadSheet(surfaceUrl), loadSheet(groundUrl)]);
+
+// Atlas order. The numbers specify albedo brightness, contrast, relief, roughness
+// and metalness. Face and cloth detail need very different lighting responses.
+const charts = {
+  wood: [0.83, 0.96, 1.3, 0.83, 0],
+  bark: [0.78, 1, 1.6, 0.93, 0],
+  stone: [0.84, 1.1, 1.55, 0.9, 0],
+  metal: [0.86, 1.44, 1.38, 0.31, 0.72],
+  cloth: [0.85, 1.24, 1.2, 0.8, 0],
+  leather: [0.8, 0.94, 1.12, 0.58, 0.01],
+  skin: [0.956, 0.32, 0.33, 0.65, 0],
+  crag: [0.86, 1.12, 1.65, 0.87, 0],
+  roof: [0.84, 1.06, 1.2, 0.79, 0.03],
+  gold: [0.88, 1.06, 1.18, 0.31, 0.69],
+  plain: [0.935, 0.39, 0.5, 0.74, 0.02],
+  feather: [0.9, 0.86, 0.74, 0.74, 0],
+  fur: [0.865, 0.98, 1, 0.81, 0],
+  scale: [0.812, 1.18, 1.65, 0.41, 0.19],
+  membrane: [0.87, 1.42, 1.53, 0.59, 0],
+  mail: [0.76, 1, 1.5, 0.49, 0.62],
+};
+export type TexKind = keyof typeof charts;
+const kinds = Object.keys(charts) as TexKind[];
+const tile = 320;
+const gutter = 6;
+const pixels = tile - gutter * 2;
+const clamp = THREE.MathUtils.clamp;
+
+export function atlasUV(kind: TexKind, u: number, v: number): [number, number] {
+  const i = kinds.indexOf(kind);
+  const x = (i % 4) * tile + gutter + 0.5 + clamp(u, 0, 1) * (pixels - 1);
+  const y = (3 - Math.floor(i / 4)) * tile + gutter + 0.5 + clamp(v, 0, 1) * (pixels - 1);
+  return [x / (4 * tile), y / (4 * tile)];
+}
+
+function canvas(w: number, h = w) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return c.getContext('2d', { willReadFrequently: true })!;
+}
+
+function texture(ctx: CanvasRenderingContext2D, color = false, repeat = false) {
+  const map = new THREE.CanvasTexture(ctx.canvas);
+  map.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  if (repeat) map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = repeat ? 8 : 4;
+  return map;
+}
+
+function sample(image: HTMLImageElement, cols: number, i: number, size: number) {
+  const w = image.naturalWidth / cols;
+  const ctx = canvas(size);
+  ctx.drawImage(image, (i % cols) * w + 4, Math.floor(i / cols) * w + 4, w - 8, w - 8, 0, 0, size, size);
+  return ctx.getImageData(0, 0, size, size);
+}
+
+// Derive a tangent-space normal from the luminance of each isolated cell.
+function relief(data: ImageData, gain: number) {
+  const size = data.width,
+    out = new ImageData(size, size);
+  const src = data.data,
+    dst = out.data;
+  for (let y = 0; y < size; y++) {
+    const above = ((y + size - 1) % size) * size,
+      below = ((y + 1) % size) * size;
+    for (let x = 0; x < size; x++) {
+      const left = (x + size - 1) % size,
+        right = (x + 1) % size;
+      const dx = ((src[4 * (y * size + left) + 1] - src[4 * (y * size + right) + 1]) * gain) / 255;
+      const dy = ((src[4 * (below + x) + 1] - src[4 * (above + x) + 1]) * gain) / 255;
+      const k = 127 / Math.sqrt(1 + dx * dx + dy * dy),
+        offset = (y * size + x) * 4;
+      dst[offset] = 128 + k * dx;
+      dst[offset + 1] = 128 + k * dy;
+      dst[offset + 2] = 128 + k;
+      dst[offset + 3] = 255;
+    }
+  }
+  return out;
+}
+
+function makeAtlas() {
+  const paint = canvas(4 * tile),
+    normals = canvas(4 * tile),
+    response = canvas(4 * tile);
+  kinds.forEach((kind, i) => {
+    const [light, contrast, gain, rough, metal] = charts[kind];
+    const input = (kind === 'crag' ? sample(terrain, 2, 3, pixels) : sample(surfaces, 4, i, pixels)).data;
+    let average = 0;
+    for (let j = 0; j < input.length; j += 4) average += input[j];
+    average /= pixels * pixels;
+    const surface = new ImageData(tile, tile),
+      orm = new ImageData(tile, tile);
+    const rgb = surface.data,
+      props = orm.data;
+    // Extrude the texture into a gutter to keep mip levels from bleeding.
+    for (let y = 0; y < tile; y++)
+      for (let x = 0; x < tile; x++) {
+        const u = clamp(x - gutter, 0, pixels - 1),
+          v = clamp(y - gutter, 0, pixels - 1);
+        const d = (input[(v * pixels + u) * 4] - average) * contrast;
+        const j = (y * tile + x) * 4;
+        rgb[j] = rgb[j + 1] = rgb[j + 2] = light * 255 + d;
+        props[j] = 255;
+        props[j + 1] = rough * 255 - 0.51 * d;
+        props[j + 2] = metal * (255 + Math.min(d, 0));
+        props[j + 3] = rgb[j + 3] = 255;
+      }
+    const x = (i % 4) * tile,
+      y = Math.floor(i / 4) * tile;
+    paint.putImageData(surface, x, y);
+    response.putImageData(orm, x, y);
+    normals.putImageData(relief(surface, gain), x, y);
+  });
+  return { color: texture(paint, true), normal: texture(normals), response: texture(response) };
+}
+const atlas = makeAtlas();
+export const DETAIL_MAP = atlas.color;
+export const DETAIL_NORMAL = atlas.normal;
+export const DETAIL_ROUGH = atlas.response;
+export const DETAIL_METAL = atlas.response;
+
+// Cross-fade opposing margins in the same phase so both height and colour
+// stay continuous when tiles repeat. Use a narrow blend on paving stones.
+function landscapeTile(i: number) {
+  const size = 560,
+    blend = i === 2 ? 12 : 52;
+  const data = sample(terrain, 2, i, size + blend),
+    stride = data.width;
+  const albedo = new ImageData(size, size),
+    src = data.data,
+    dst = albedo.data;
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const j = 4 * (y * size + x),
+        p = 4 * (y * stride + x);
+      const sx = THREE.MathUtils.smoothstep(x, 0, blend),
+        sy = THREE.MathUtils.smoothstep(y, 0, blend);
+      for (let k = 0; k < 3; k++) {
+        const a = p + k,
+          b = p + k + size * 4,
+          c = p + k + size * stride * 4,
+          d = c + size * 4;
+        const top = sx === 1 ? src[a] : src[a] * sx + src[b] * (1 - sx);
+        dst[j + k] = sy === 1 ? top : top * sy + (sx === 1 ? src[c] : src[c] * sx + src[d] * (1 - sx)) * (1 - sy);
+      }
+      dst[j + 3] = 255;
+    }
+  const paint = canvas(size),
+    normals = canvas(size);
+  paint.putImageData(albedo, 0, 0);
+  normals.putImageData(relief(albedo, [1.5, 1.35, 2.45, 2.3][i]), 0, 0);
+  return { color: texture(paint, true, true), normal: texture(normals, false, true) };
+}
+const [grass, soil, pavers, cliff] = [0, 1, 2, 3].map(landscapeTile);
+
+export function groundMaterial(color?: number, meadow = false, road = false) {
+  const adventure = color === undefined;
+  const material = new THREE.MeshStandardMaterial({
+    vertexColors: adventure,
+    color: color ?? 0xffffff,
+    map: soil.color,
+    roughness: 0.93,
+    normalMap: soil.normal,
+    normalScale: new THREE.Vector2(0.84, 0.84),
+  });
+  material.onBeforeCompile = (shader) => {
+    const layers = {
+      turfMap: grass.color,
+      turfNormal: grass.normal,
+      roadMap: pavers.color,
+      roadNormal: pavers.normal,
+      rockMap: cliff.color,
+      rockNormal: cliff.normal,
+    };
+    for (const [k, v] of Object.entries(layers)) shader.uniforms[k] = { value: v };
+    shader.uniforms.cover = { value: new THREE.Vector3(+meadow, +road, 0) };
+    shader.vertexShader =
+      'varying vec3 weights;\n' +
+      (adventure ? 'attribute' : 'uniform') +
+      ' vec3 cover;\n' +
+      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nweights = cover;');
+    shader.fragmentShader =
+      `
+      varying vec3 weights;
+      uniform sampler2D turfMap, turfNormal, roadMap, roadNormal, rockMap, rockNormal;
+      vec3 blendLand(vec3 dirt, vec3 turf, vec3 stone, vec3 rock, vec3 w) {
+        return mix(mix(mix(dirt,turf,w.x),stone,w.y),rock,w.z);
+      }
+      ` +
+      shader.fragmentShader
+        .replace(
+          '#include <map_fragment>',
+          `
+        vec2 st=vMapUv;
+        vec2 rocky=st*1.46;
+        vec2 field=st*1.74;
+        vec2 route=st*1.38;
+        vec3 soilColor=texture2D(map,st).rgb;
+        vec3 lawn=texture2D(turfMap,field).rgb;
+        vec2 second=mat2(.74,-.673,.673,.74)*field*.8;
+        lawn=mix(lawn,texture2D(turfMap,second).rgb,.36);
+        vec3 stone=texture2D(roadMap,route).rgb;
+        vec3 rock=texture2D(rockMap,rocky).rgb;
+        // Large-scale variation breaks up repetitions without blurring the fine grain.
+        float patchTone=texture2D(turfMap,st*.231).g;
+        float mottling=clamp((patchTone-.14)*1.7,-.2,.22);
+        float noiseEdge=clamp((soilColor.r-.36)*.61+(lawn.g-.18)*.45,-.17,.17);
+        vec3 w=vec3(
+          smoothstep(.21,.75,weights.x+noiseEdge+mottling*.25),
+          smoothstep(.43,.625,weights.y+.66*noiseEdge),
+          smoothstep(.15,.69,weights.z+noiseEdge));
+        lawn=mix(lawn,vec3(dot(lawn,vec3(.3,.55,.15))),.14)*vec3(.9,1.1,1.36);
+        vec3 land=blendLand(soilColor,lawn,stone,rock,w);
+        land *= mix(vec3(.72,.90,.91),vec3(1.14,1.03,.8),.5+2.*mottling)*(.99+mottling*.6);
+        diffuseColor.rgb *= land;
+        vec3 landNormal=blendLand(texture2D(normalMap,st).rgb,texture2D(turfNormal,field).rgb,
+          texture2D(roadNormal,route).rgb,texture2D(rockNormal,rocky).rgb,w);
+      `,
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `
+        vec3 bump=landNormal*2.-1.;
+        bump.xy *= normalScale;
+        normal=normalize(tbn*bump);
+      `,
+        );
+    if (adventure) applyExploration(shader);
+  };
+  material.customProgramCacheKey = () => (adventure ? 'adventure' : 'combat');
+  return material;
+}
+
+export function repeatUVs(geo: THREE.BufferGeometry, su: number, sv: number) {
+  const uv = geo.getAttribute('uv') as THREE.BufferAttribute;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv);
+  uv.needsUpdate = true;
+}

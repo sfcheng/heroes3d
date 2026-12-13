@@ -1,0 +1,122 @@
+import type { App } from '../app';
+import { ARTIFACTS } from '../data/heroes';
+import { spellDesc, SPELLS } from '../data/spells';
+import { heroLuck, heroMorale, heroStat, maxMana, maxMove, xpForLevel } from '../game/rules';
+import { STAT_NAMES, type Hero } from '../game/types';
+import { heroPortrait } from '../render/portraits';
+import treasure from '../art/treasure.webp';
+import { sfx } from './audio';
+import { armyRow, dialog, h, openModal } from './dom';
+import { spellIcon, upgradeIcon } from './illustrations';
+import { learnedSkill } from './levelUp';
+import { openSpellbook } from './spellbook';
+
+/** Hero sheet: stats, skills, artifacts, spells and army management. */
+export function openHeroScreen(app: App, hero: Hero): Promise<void> {
+  return new Promise((resolve) => {
+    const p = app.game.state.players[hero.owner];
+    const box = h('div', 'modal wide hero-screen');
+    let picked = -1;
+    const close = openModal(box);
+    const done = () => {
+      window.removeEventListener('keydown', onKey);
+      close();
+      app.refresh();
+      resolve();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === 'Escape' || e.code === 'KeyH') done();
+    };
+    window.addEventListener('keydown', onKey);
+
+    function render() {
+      box.innerHTML = '';
+      const next = xpForLevel(hero.level + 1), prev = xpForLevel(hero.level);
+      const stat = (k: 'atk' | 'def' | 'sp' | 'kn') => {
+        const total = heroStat(hero, k), bonus = total - hero[k];
+        return `<div class="stat">${upgradeIcon(k)}<b>${total}</b><small>${STAT_NAMES[k]}${bonus ? ` (+${bonus})` : ''}</small></div>`;
+      };
+      const arts = hero.artifacts.map((id) => `<li><b>${ARTIFACTS[id].name}</b><small>${ARTIFACTS[id].desc}</small></li>`).join('');
+      const sp = heroStat(hero, 'sp');
+      const spells = hero.spells
+        .map((id) => SPELLS[id])
+        .map((s) => `<li class="hero-spell">${spellIcon(s.id)}<div><b>${s.name}</b> <em>${s.mana} mana</em><small>${spellDesc(s, sp)}</small></div></li>`).join('');
+      box.innerHTML = `
+        <div class="modal-title">${hero.name}</div>
+        <div class="hero-top">
+          <img class="portrait" src="${heroPortrait(hero.defId, p.color)}" alt="">
+          <div class="hero-summary">
+            <div>Level ${hero.level} ${hero.cls}</div>
+            <div class="meter"><b class="xp" style="width:${((hero.xp - prev) / (next - prev)) * 100}%"></b><span>Experience ${hero.xp} / ${next}</span></div>
+            <div class="meter"><b class="mana" style="width:${(hero.mana / Math.max(1, maxMana(hero))) * 100}%"></b><span>Mana ${hero.mana} / ${maxMana(hero)}</span></div>
+            <div class="meter"><b class="move" style="width:${(hero.move / maxMove(hero)) * 100}%"></b><span>Movement ${Math.floor(hero.move / 100)} / ${Math.floor(maxMove(hero) / 100)}</span></div>
+            <div class="minor">Morale ${heroMorale(hero) >= 0 ? '+' : ''}${heroMorale(hero)} · Luck ${heroLuck(hero) >= 0 ? '+' : ''}${heroLuck(hero)}</div>
+          </div>
+          <div class="stat-grid">${stat('atk')}${stat('def')}${stat('sp')}${stat('kn')}</div>
+        </div>
+        <div class="hero-cols">
+          <div><h4>Skills</h4><div class="known-skills"></div></div>
+          <div><h4>Spells</h4><ul>${spells || '<li class="muted">None - visit a Mage Guild</li>'}</ul></div>
+          <div><h4>Artifacts</h4><ul>${arts || '<li class="muted">None</li>'}</ul></div>
+        </div>
+        <h4>Army <small>click two slots to swap or merge them · Shift-click splits a stack in half</small></h4>`;
+      const skills = box.querySelector('.known-skills')!;
+      for (const [id, rank] of Object.entries(hero.skills)) skills.append(learnedSkill(id, rank));
+      if (!skills.childElementCount) skills.append(h('span', 'muted', 'None'));
+      box.append(armyRow(hero.army, (i, e) => {
+        const a = hero.army;
+        if (e.shiftKey && a[i] && a[i]!.n > 1) {
+          const free = a.findIndex((s) => !s);
+          if (free >= 0) {
+            const half = Math.floor(a[i]!.n / 2);
+            a[i]!.n -= half;
+            a[free] = { id: a[i]!.id, n: half };
+          }
+          picked = -1;
+        } else if (picked < 0) {
+          if (a[i]) picked = i;
+        } else if (picked === i) picked = -1;
+        else {
+          const from = a[picked]!, to = a[i];
+          if (to && to.id === from.id) {
+            to.n += from.n;
+            a[picked] = null;
+          } else {
+            a[i] = from;
+            a[picked] = to;
+          }
+          picked = -1;
+        }
+        sfx('click');
+        render();
+      }, picked));
+      const row = h('div', 'modal-buttons');
+      const ok = h('button', 'btn primary', 'Close');
+      ok.onclick = done;
+      const book = h('button', 'btn book-link', spellIcon('book')+'Spellbook');
+      book.onclick = () => openSpellbook(hero);
+      row.append(book, ok);
+      box.append(row);
+    }
+    render();
+  });
+}
+
+
+export function chestDialog(hero: Hero, gold: number, xp: number): Promise<'gold' | 'xp'> {
+  const body = h('div', 'treasure-reward');
+  const image = h('img');
+  image.src = treasure;
+  image.alt = '';
+  const story = h('p');
+  story.textContent = `${hero.name} opens the chest. Keep the gold or share it with the peasants to gain experience?`;
+  body.append(image, story);
+  return dialog<'gold' | 'xp'>({
+    title: 'Treasure chest',
+    body,
+    buttons: [
+      { label: `Take ${gold} gold`, value: 'gold', primary: true },
+      { label: `Gain ${xp} experience`, value: 'xp' },
+    ],
+  });
+}

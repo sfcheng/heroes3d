@@ -1,0 +1,92 @@
+.modal.exchange {
+  width: min(556px, 96vw);
+  padding: 16px clamp(11px, 4vw, 24px) 20px;
+  background: radial-gradient(ellipse at top, #64422269, transparent 72%), linear-gradient(125deg, #261d15, #161310);
+  border: 1px solid #daa753;
+  box-shadow: inset 0 0 0 4px #21170e, inset 0 0 0 5px #86603199, 0 18px 68px #000c;
+}
+.exchange .modal-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 25px;
+  color: #ffda83;
+}
+.exchange .modal-title::before, .exchange .modal-title::after {
+  content: '';
+  height: 1px;
+  flex: 1;
+  background: linear-gradient(90deg, transparent, #cc9d58);
+}
+.exchange .modal-title::after { transform: scaleX(-1); }
+.exchange-row {
+  border: 1px solid #7a5c32;
+  border-radius: 6px;
+  padding: 10px;
+  background: linear-gradient(125deg, #35281ce8, #160f0a87);
+}
+.exchange-row header {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin: 0 0 10px;
+}
+.exchange-row header img {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 2px solid #d7a655;
+  box-shadow: 0 2px 6px #0008;
+}
+.exchange-row header b { display: block; color: #ffedbf; font: 19px Georgia, serif; }
+.exchange-row small { color: #c5ae87; }
+.exchange-row header span { margin-left: auto; color: #e8cc92; font-variant-numeric: tabular-nums; }
+.exchange .army { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: clamp(3px, 1vw, 8px); }
+.exchange .slot {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  padding: 0;
+  color: #cdb07b;
+  font: 22px Georgia, serif;
+  background: #100d09;
+  box-shadow: inset 0 0 9px #000b;
+}
+.exchange .slot img { pointer-events: none; }
+.exchange .slot:enabled { cursor: pointer; }
+.exchange .slot:disabled { color: #70583c; border-color: #473623; }
+.exchange .slot .count { color: white; font: bold 13px/1.4 'Segoe UI', sans-serif; pointer-events: none; }
+.exchange .slot.destination { background: #563b1770; color: #f7d67b; border-color: #bd9147; }
+.exchange .slot.selected, .exchange .slot:enabled:hover, .exchange .slot:focus-visible {
+  border-color: #ffe08b;
+  box-shadow: 0 0 0 1px #edb650, 0 0 10px #ffb63466;
+}
+.exchange-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 76px;
+  text-align: center;
+  gap: 6px;
+}
+.exchange-hint { color: #f1dbad; font-size: 13px; }
+.exchange-amount:not([hidden]) { display: flex; gap: 7px; align-items: center; }
+.exchange-amount input[type=range] { margin: 0; width: min(30vw, 172px); accent-color: #ddb663; }
+.exchange-amount input[type=number] {
+  width: 66px;
+  background: #19130f;
+  border: 1px solid #8a6f35;
+  color: #ffe8b1;
+  line-height: 24px;
+  border-radius: 3px;
+  text-align: center;
+}
+@media (max-width: 475px) {
+  .exchange-row { padding: 6px; }
+  .exchange-row header img { width: 36px; height: 36px; }
+  .exchange-row header b { font-size: 16px; }
+  .exchange .slot .count { font-size: 11px; padding-inline: 2px; }
+  .exchange-row header span { font-size: 12px; }
+  .exchange-amount input[type=range] { width: 24vw; }
+}
