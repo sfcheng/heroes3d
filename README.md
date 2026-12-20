@@ -31,15 +31,25 @@ Open the local address printed by Vite. The in-game guide is available from the 
 
 New Game shows starting troop ranges in gold. Select a portrait to inspect its base stats. During battle, hover an initiative portrait to see the stack's current stats. The Kingdom screen tracks campaign totals.
 
+Heroes can leave during deployment or on a friendly turn. **Flee** abandons the entire army. Rehire the hero for 2,500 gold at any friendly tavern with ten new local troops. **Surrender** pays half the surviving army’s recruitment gold, rounded up. The hero returns through a friendly tavern for free with those survivors. Both options preserve level, skills, spells and artifacts. A hero whose departure would end the campaign cannot pay for a return.
+
+Outmatched computer heroes can flee or offer gold to surrender. Accept to win the battle and collect their payment. Refuse to resume the fight. Quick battles also require your approval before an enemy can surrender.
+
 The Settings panel controls graphics, battle speed, rival movement, first-day tips, master volume and town music. Try Performance on devices that struggle with detailed shadows.
+
+## Capitols
+
+Each player can own one Capitol. If you capture a Capitol and already own one, the captured building becomes a City Hall. Otherwise you keep the Capitol. Recapture leaves a downgraded City Hall in place. Rebuilding costs 10,000 gold and uses that town’s construction for the day. Older saves keep the first Capitol per player in saved town order.
 
 ## Elite troops
 
 Each faction has seven dwelling upgrades. Open a dwelling or the main hall and select **Upgrade**. Each project uses the town’s construction for the day. Right-click the icon, use **Shift+F10** or choose **ⓘ** to compare ranks.
 
-Bring a hero to the gate or station one inside. In the upgraded dwelling, choose the standard or elite portrait. Both ranks draw on the same weekly supply. **Recruit all** uses the selected ranks, defaulting to elite where available.
+Recruits join the visiting hero, then the stationed hero if the gate is empty. With neither hero present, troops join the town garrison. In the upgraded dwelling, choose the standard or elite portrait. Both ranks draw on the same weekly supply. **Recruit all** uses the selected ranks, defaulting to elite where available.
 
 Once the matching dwelling is upgraded, click the **gold chevrons** on a troop portrait in either town army row, or choose **Upgrade** in the dwelling. Set the quantity and confirm the gold difference. Garrison troops can train without a hero. Training leaves the dwelling’s stock intact. A partial upgrade needs a free army slot or a matching elite stack. A whole stack can upgrade in place. Existing campaigns can use these upgrades.
+
+**Divine Grace** lets each Seraph stack spend one action per battle to heal or resurrect a friendly stack. On its turn, choose **Heal** or press **H**. The picker previews the actual healing and units raised. Each living Seraph restores up to 100 HP, capped at the target’s starting strength. No hero mana is needed. Fallen troops return to their old position or the nearest free space that fits.
 
 ## Along the road
 

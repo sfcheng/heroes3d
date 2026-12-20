@@ -73,7 +73,10 @@ export interface CreatureDef {
   model: ModelSpec;
 }
 
+export const SERAPH_HEAL_HP = 100;
+
 export const ABILITY_TEXT: Record<string, string> = {
+  divineGrace: `Divine Grace · Heal or resurrect an allied stack once per battle · ${SERAPH_HEAL_HP} HP per living Seraph`,
   trueAim: 'True aim - no distance penalty',
   steadfast: 'Steadfast - take 15% less melee damage',
   fury: 'Fury - +25% damage below half starting strength',

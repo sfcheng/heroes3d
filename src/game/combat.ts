@@ -1,5 +1,5 @@
 import { MinHeap, rnd, type Rng } from '../core/util';
-import { CREATURES, type CreatureDef } from '../data/creatures';
+import { CREATURES, SERAPH_HEAL_HP, type CreatureDef } from '../data/creatures';
 import { EFFECT_NAMES, SPELLS, spellValue, type SpellDef } from '../data/spells';
 import { emptyArmy, heroLuck, heroMorale, heroStat } from './rules';
 import type { Army, Hero } from './types';
@@ -12,6 +12,10 @@ export interface BattleSide {
   army: Army;
   owner: number;
   name: string;
+  /** Campaign snapshot. Combat and previews never write to a player's treasury. */
+  gold?: number;
+  ai?: boolean;
+  lastStand?: boolean;
 }
 
 export interface BattleSetup {
@@ -35,6 +39,8 @@ export interface BattleResult {
   xp: [number, number];
   /** Side that retreated, or -1. */
   fled: number;
+  /** Paid by the losing side only when the campaign commits this result. */
+  surrenderGold?: number;
 }
 
 export interface Effect {
@@ -81,6 +87,9 @@ export interface Hit {
   dead: boolean;
 }
 
+const hitSummary = (dmg: number, killed: number) =>
+  `${dmg} damage${killed ? `, ${killed} lost` : ''}.`;
+
 export const WALL = 7;
 export const GATE = 2;
 export function gaps(a: {x:number; y:number; size:number}, b: {x:number; y:number; size?:number}) {
@@ -97,7 +106,7 @@ export type CEvent =
   | ({ t: 'heroStrike'; side: number } & Hit)
   | { t: 'spell'; side: number; spell: string; x: number; y: number; hits: Hit[] }
   | { t: 'buff'; uid: number; effect: string; on: boolean }
-  | { t: 'heal'; uid: number; amount: number; left: number }
+  | { t: 'heal'; uid: number; amount: number; left: number; raised: number; from?: number }
   | { t: 'morale'; uid: number; good: boolean }
   | { t: 'note'; uid: number; text: string }
   | { t: 'log'; text: string };
@@ -120,6 +129,7 @@ export class Combat {
   get extraAction() { return this.bonusActive; }
   private bonusActive = false;
   private heroWaited = [false, false];
+  private graceUsed = new Set<CUnit>();
   fort: number;
   walls: number[] = [];
   siegeTarget = GATE;
@@ -128,6 +138,7 @@ export class Combat {
   over = false;
   winner = -1;
   fled = -1;
+  private surrenderGold?: number;
 
   constructor(setup: BattleSetup, rng: Rng) {
     this.setup = setup;
@@ -482,7 +493,7 @@ export class Combat {
       const dmg = 12 + this.fort * 3;
       const killed = this.hurt(target,dmg);
       ev.push({t:'tower',section:tower,uid:target.uid,dmg,killed,left:target.count,dead:target.dead});
-      ev.push({t:'log',text:'Tower hits ' + target.def.plural + ' for ' + dmg + '.'});
+      ev.push({t:'log',text:`Tower hits ${target.def.plural} for ${hitSummary(dmg, killed)}`});
     }
   }
 
@@ -575,7 +586,7 @@ export class Combat {
       t: 'strike', from: a.uid, uid: t.uid, dmg, killed, left: t.count, dead: t.dead,
       ranged: !!o.ranged, lucky, retaliation: !!o.retaliation,
     });
-    ev.push({ t: 'log', text: `${who} ${verb} ${whom} for ${dmg} damage${killed ? `, ${killed} perish` : ''}.` });
+    ev.push({ t: 'log', text: `${who} ${verb} ${whom} for ${hitSummary(dmg, killed)}` });
   }
 
   private finish(u: CUnit, ev: CEvent[]) {
@@ -635,6 +646,67 @@ export class Combat {
     return ev;
   }
 
+  gracePower(u: CUnit): number {
+    if (this.over || u.dead || !u.def.abilities.includes('divineGrace') || this.graceUsed.has(u) ||
+        !this.units.includes(u)) return 0;
+    return u.count * SERAPH_HEAL_HP;
+  }
+
+  /** A fallen stack may have lost its old footprint. Never raise it across a siege wall. */
+  private revivalSpot(t: CUnit) {
+    if (this.fits(t.x, t.y, t)) return { x: t.x, y: t.y };
+    let best, distance = Infinity;
+    for (let y = 0; y <= CH - t.size; y++) {
+      for (let x = 0; x <= CW - t.size; x++) {
+        if (this.setup.town && (x < WALL) !== (t.x < WALL)) continue;
+        const d = (x - t.x) ** 2 + (y - t.y) ** 2;
+        if (d < distance && this.fits(x, y, t)) {
+          best = { x, y };
+          distance = d;
+        }
+      }
+    }
+    return best;
+  }
+
+  private healing(t: CUnit, power: number, revive: boolean) {
+    const hp = unitHp(t);
+    const total = Math.min((revive ? t.start : t.count) * t.def.hp, hp + power);
+    const left = Math.ceil(total / t.def.hp);
+    return { amount: total - hp, left, raised: left - t.count, hp: total - (left - 1) * t.def.hp };
+  }
+
+  gracePreview(u: CUnit, t: CUnit) {
+    const power = this.gracePower(u);
+    if (!power || t.side !== u.side || !this.units.includes(t)) return;
+    const heal = this.healing(t, power, true);
+    if (!heal.amount) return;
+    const spot = t.dead ? this.revivalSpot(t) : { x: t.x, y: t.y };
+    if (spot) return { ...heal, ...spot };
+  }
+
+  divineGrace(u: CUnit, t: CUnit): CEvent[] {
+    const heal = this.gracePreview(u, t);
+    if (!heal) return [];
+    this.graceUsed.add(u);
+    const { x, y, hp, ...result } = heal;
+    if (t.dead) {
+      t.dead = t.defending = t.retaliated = t.waited = false;
+      t.atb = 0;
+      this.round.waiting = this.round.waiting.filter((id) => id !== t.uid);
+      t.x = x;
+      t.y = y;
+    }
+    t.hp = hp;
+    t.count = result.left;
+    const ev: CEvent[] = [
+      { t: 'heal', uid: t.uid, from: u.uid, ...result },
+      { t: 'log', text: `Divine Grace restores ${result.amount} HP to ${unitName(t)}${result.raised ? `, ${result.raised} raised` : ''}.` },
+    ];
+    this.finish(u, ev);
+    return ev;
+  }
+
   canWait(a: Actor) {
     return !this.bonusActive && (a.kind === 'unit' ? !a.unit.dead && !a.unit.waited : !this.heroWaited[a.side]);
   }
@@ -669,7 +741,7 @@ export class Combat {
     const whom = unitName(t);
     const killed = this.hurt(t, dmg);
     ev.push({ t: 'heroStrike', side, uid: t.uid, dmg, killed, left: t.count, dead: t.dead });
-    ev.push({ t: 'log', text: `${this.heroes[side]!.name} strikes ${whom} for ${dmg} damage${killed ? `, ${killed} perish` : ''}.` });
+    ev.push({ t: 'log', text: `${this.heroes[side]!.name} strikes ${whom} for ${hitSummary(dmg, killed)}` });
     this.heroWaited[side] = false;
     this.heroAtb[side] = 0;
     this.checkOver();
@@ -692,7 +764,7 @@ export class Combat {
       const whom = unitName(t);
       const killed = this.hurt(t, dmg);
       hits.push({ uid: t.uid, dmg, killed, left: t.count, dead: t.dead });
-      ev.push({ t: 'log', text: `${s.name} hits ${whom} for ${dmg} damage${killed ? `, ${killed} perish` : ''}.` });
+      ev.push({ t: 'log', text: `${s.name} hits ${whom} for ${hitSummary(dmg, killed)}` });
     };
     const target = this.unitAt(x, y);
     if (s.kind === 'damage') zap(target!);
@@ -700,12 +772,10 @@ export class Combat {
       for (const u of this.areaTargets(x, y)) zap(u);
     } else if (s.kind === 'heal') {
       const t = target!;
-      const cap = (s.revive ? t.start : t.count) * t.def.hp;
-      const total = Math.min(cap, unitHp(t) + this.spellPower(side, s));
-      const amount = total - unitHp(t);
-      t.count = Math.ceil(total / t.def.hp);
-      t.hp = total - (t.count - 1) * t.def.hp;
-      ev.push({ t: 'heal', uid: t.uid, amount, left: t.count });
+      const { hp, ...result } = this.healing(t, this.spellPower(side, s), !!s.revive);
+      t.count = result.left;
+      t.hp = hp;
+      ev.push({ t: 'heal', uid: t.uid, ...result });
     } else if (s.effect) {
       const t = target!;
       const sp = heroStat(h, 'sp');
@@ -719,9 +789,28 @@ export class Combat {
   }
 
   flee(side: number) {
+    if (this.over || !this.heroes[side]) return false;
     this.over = true;
     this.winner = 1 - side;
     this.fled = side;
+    return true;
+  }
+
+  /** Half the recruitment gold of the surviving stacks, rounded up once. */
+  surrenderCost(side: number) {
+    const value = this.units.reduce((sum, u) =>
+      u.side === side && !u.dead ? sum + u.count * (u.def.cost.gold ?? 0) : sum, 0);
+    return Math.max(1, Math.ceil(value / 2));
+  }
+
+  surrender(side: number) {
+    const team = side === 0 ? this.setup.att : this.setup.def;
+    const gold = this.surrenderCost(side);
+    if (this.over || !this.heroes[side] || (team.gold ?? 0) < gold || team.lastStand) return false;
+    this.over = true;
+    this.winner = 1 - side;
+    this.surrenderGold = gold;
+    return true;
   }
 
   checkOver(): boolean {
@@ -748,6 +837,7 @@ export class Combat {
     return {
       winner: this.winner, armies, losses,
       xp: [Math.round(lost[1] / 2), Math.round(lost[0] / 2)], fled: this.fled,
+      surrenderGold: this.surrenderGold,
     };
   }
 }

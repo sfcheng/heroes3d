@@ -1,9 +1,9 @@
 import type { App } from '../app';
 import { TownView } from '../render/townView';
-import { buildingDef, buildingsFor, HERO_COST } from '../data/buildings';
+import { buildingDef, buildingsFor } from '../data/buildings';
 import { marketPanel } from './market';
 import { CREATURES } from '../data/creatures';
-import { HEROES, SKILLS } from '../data/heroes';
+import { tavernPanel } from './tavern';
 import { spellDesc, SPELLS } from '../data/spells';
 import { addToArmy, emptyArmy, heroStat } from '../game/rules';
 import { FACTION_NAMES, type Town } from '../game/types';
@@ -11,7 +11,7 @@ import { heroPortrait } from '../render/portraits';
 import { sfx } from './audio';
 import { addStackUpgrades, infoControl, inspectDwelling, rankSelector, trainingRows } from './promotions';
 import { armyRow, bindDetails, costHtml, creatureButton, h, resIcon, uiRoot } from './dom';
-import { buildingIcon, heroStats, spellIcon } from './illustrations';
+import { buildingIcon, spellIcon } from './illustrations';
 import { exchangeDialog } from './exchange';
 import { openSpellbook } from './spellbook';
 import { showControls } from './guide';
@@ -316,12 +316,12 @@ export function openTownScreen(app: App, town: Town): Promise<void> {
     }
 
     function renderRecruit() {
-      const hero = visitor();
+      const target = g.recruitmentTarget(town);
       const dwellings = buildingsFor(town.faction).filter((b) => b.creature && town.buildings.includes(b.id));
       const chosen = selected.replace(/Plus$/, '');
       dwellings.sort((a, b) => Number(b.id === chosen) - Number(a.id === chosen));
       const bar = h('div', 'hint');
-      bar.innerHTML = hero ? `<b>${hero.name}</b>` : '<b>Bring a hero to the castle gate to recruit.</b>';
+      bar.append(h('b', '', target?.name ?? 'Unavailable'));
       const plan = g.recruitmentPlan(town, basic);
       const growth = new Map(g.weeklyGrowth(town).map((s) => [s.id, s.n]));
       const all = h(
@@ -379,8 +379,8 @@ export function openTownScreen(app: App, town: Town): Promise<void> {
         const sync = () => {
           const n = Number(slider.value);
           btn.innerHTML = n ? `Recruit ${n} &nbsp; ${costHtml(c.cost, undefined, n)}` : 'Recruit';
-          if (!max && hero && avail)
-            btn.textContent = hero.army.some((s) => !s || s.id === c.id) ? 'Need resources' : 'Army full';
+          if (!max && target && avail)
+            btn.textContent = target.army.some((s) => !s || s.id === c.id) ? 'Need resources' : 'Army full';
           btn.disabled = n === 0;
         };
         slider.oninput = sync;
@@ -462,38 +462,16 @@ export function openTownScreen(app: App, town: Town): Promise<void> {
     }
 
     function renderTavern() {
-      if (!town.buildings.includes('tavern')) {
-        body.append(h('div', 'hint', 'Build a Tavern to hire heroes.'));
-        return;
-      }
-      body.append(h('div', 'hint', `${resIcon('gold')}${HERO_COST} · ${g.heroesOf(p.id).length}/4 heroes`));
-      const grid = h('div', 'grid');
-      const err = g.hireError(town);
-      for (const offer of g.tavernOffers(town)) {
-        const d = HEROES[offer.defId];
-        const lvl = offer.hero ? offer.hero.level : 1;
-        const card = h('div', 'rcard');
-        card.innerHTML = `<img src="${heroPortrait(d.id, p.color)}" alt="">
-          <div class="binfo"><b>${d.name}</b><small class="inl">Lv. ${lvl} · ${d.cls}</small>
-          <small>${FACTION_NAMES[d.faction]} · ${SKILLS[d.skill].name}</small>
-          <div class="stats">${heroStats(offer.hero ? [offer.hero.atk, offer.hero.def, offer.hero.sp, offer.hero.kn] : d.stats)}</div>
-          ${offer.hero ? '<small class="abil">Returning hero</small>' : ''}
-          ${err ? `<small class="err">${err}</small>` : ''}</div>`;
-        const btn = h('button', 'btn small primary', 'Hire');
-        btn.disabled = !!err;
-        btn.onclick = () => {
-          const hero = g.hire(town, offer);
-          if (hero) {
-            sfx('pickup');
-            note(`${hero.name} joins your cause.`);
-            app.select(hero, false);
-          }
-          render();
-        };
-        card.append(btn);
-        grid.append(card);
-      }
-      body.append(grid);
+      tavernPanel(g, town, title, body, (offer) => {
+        const hero = g.hire(town, offer);
+        if (hero) {
+          sfx('pickup');
+          note(`${hero.name} joins your cause.`);
+          app.select(hero, false);
+        }
+        render();
+        back.focus({ preventScroll: true });
+      });
     }
 
     function renderMarket() {

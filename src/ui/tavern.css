@@ -1,0 +1,212 @@
+.town-panel[data-tab="tavern"] {
+  container-type: inline-size;
+  background: linear-gradient(120deg, #2b2016, #110e0b 75%);
+  border-color: #c29754;
+  box-shadow: inset 0 0 0 2px #120f0b, inset 0 0 0 3px #73502d, 0 16px 48px #000a;
+}
+[data-tab="tavern"] .town-panel-title {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  flex: none;
+  margin: 3px 3px 0;
+  background: linear-gradient(90deg, #382516, #1c130d 85%);
+  padding: 10px 12px 10px 17px;
+  border-bottom: 1px solid #af8446;
+}
+[data-tab="tavern"] .town-panel-title .structure-art {
+  position: absolute;
+  z-index: -1;
+  width: 58%;
+  right: 14%;
+  top: 50%;
+  transform: translateY(-50%);
+  mask-image: linear-gradient(90deg, transparent, black 38% 55%, transparent);
+  opacity: .86;
+}
+[data-tab="tavern"] .town-panel-title b {
+  color: #ffedc1;
+  font: 26px/1.1 Georgia, serif;
+  text-shadow: 0 2px 4px #100600;
+}
+[data-tab="tavern"] .town-panel-title b::before {
+  content: '◆  Tavern';
+  display: block;
+  font: bold 10px/1.6 'Segoe UI', sans-serif;
+  text-transform: uppercase;
+  letter-spacing: .24em;
+  color: #e6b86e;
+}
+.tavern-capacity {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: #ebd4a9;
+  text-shadow: 0 1px 4px black;
+}
+.tavern-capacity strong { font: bold 17px Georgia, serif; color: #ffe099; }
+[data-tab="tavern"] .town-body { padding: 10px 12px 12px; }
+.tavern-status { color: #ffca9d; text-align: center; margin: 0 0 6px; font-weight: 600; }
+.tavern-offer {
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr) 137px 77px;
+  grid-template-areas: 'face identity army hire';
+  align-items: center;
+  gap: 12px;
+  padding: 8px 11px;
+  background: linear-gradient(100deg, var(--wash), transparent 46%),
+    linear-gradient(#30261c, #1b1510);
+  border: 1px solid #72532f;
+  border-radius: 5px;
+  box-shadow: inset 0 1px #ffe7a513, 0 2px 4px #0005;
+  font-variant-numeric: tabular-nums;
+}
+.tavern-offer + .tavern-offer { margin-top: 7px; }
+.tavern-offer[data-faction="haven"]      { --wash: #325274aa; }
+.tavern-offer[data-faction="inferno"]    { --wash: #852d1baa; }
+.tavern-offer[data-faction="sylvan"]     { --wash: #2c6244aa; }
+.tavern-offer[data-faction="necropolis"] { --wash: #573e73aa; }
+.tavern-offer[data-faction="academy"]    { --wash: #1a6267aa; }
+.tavern-offer:is(:hover, :focus-within) { border-color: #be955b; }
+.tavern-offer button:focus-visible { outline: 2px solid #ffe492; outline-offset: 2px; }
+.tavern-portrait {
+  grid-area: face;
+  position: relative;
+  padding: 2px;
+  border: 0;
+  border-radius: 5px;
+  background: linear-gradient(135deg, #fff0b6, #9e692d 38%, #67431e 62%, #fad989);
+  box-shadow: 0 0 0 1px #170d06, 0 3px 6px #0008;
+  cursor: pointer;
+}
+.tavern-portrait img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border: 1px solid #1c100b;
+  border-radius: 3px;
+}
+.tavern-portrait:hover img { filter: brightness(1.16); }
+.tavern-portrait span, .tavern-portrait i {
+  position: absolute;
+  background: linear-gradient(#3e3022, #17110e);
+  color: #ffe4a2;
+  border: 1px solid #d7ad65;
+  box-shadow: 0 1px 3px #130800;
+}
+.tavern-portrait span {
+  bottom: -4px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font: bold 12px/17px Georgia, serif;
+  padding: 0 8px;
+  border-radius: 3px;
+}
+.tavern-portrait i {
+  right: -4px;
+  top: -4px;
+  width: 18px;
+  border-radius: 50%;
+  font: italic bold 13px/16px Georgia, serif;
+}
+.tavern-identity { grid-area: identity; color: #d5c6b0; font-size: 12px; }
+.tavern-identity strong { display: block; font: bold 18px/1.16 Georgia, serif; color: #fff0cf; text-shadow: 0 1px 2px #000; }
+.tavern-identity .known-skill { gap: 5px; margin: 4px 0 5px; color: #f4cf8f; font-weight: 600; }
+.tavern-identity .known-skill span { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 4px; }
+.tavern-identity .known-skill small { order: -1; color: #d5c6b0; font-size: 11px; font-weight: 400; }
+.tavern-identity .known-skill .upgrade-art { width: 17px; }
+.tavern-stats { display: flex; justify-content: space-between; max-width: 162px; color: #fff1d2; font-size: 14px; font-weight: 600; }
+.tavern-stats span { display: flex; align-items: center; gap: 3px; }
+.tavern-stats .upgrade-art { width: 19px; }
+.tavern-army {
+  grid-area: army;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 4px;
+}
+.tavern-army > span {
+  display: flex;
+  width: 100%;
+  gap: 6px;
+  align-items: center;
+  font: 14px Georgia, serif;
+  color: #edce96;
+}
+.tavern-army > span::before, .tavern-army > span::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #896438;
+}
+.tavern-army .creature-button {
+  border-radius: 4px;
+  border: 1px solid #a37d47;
+  box-shadow: 0 2px 4px #0007;
+  background: #100f0d;
+  padding-bottom: 12px;
+}
+.tavern-army .creature-button img { width: 40px; aspect-ratio: 1; border-radius: 3px; }
+.tavern-army .creature-button span { font-size: 12px; line-height: 14px; color: #ffedbf; }
+.tavern-hire {
+  grid-area: hire;
+  background: linear-gradient(#98641f, #633914 52%, #41250f 53%, #533114);
+  color: #fff4c9;
+  padding: 7px 0;
+  font: bold 17px/1.1 Georgia, serif;
+  border-radius: 5px;
+  border: 1px solid #e2b35f;
+  box-shadow: inset 0 1px #ffe6aa8c, inset 0 0 0 2px #ffd78216, 0 3px 6px #0007;
+  text-shadow: 0 1px 2px #2c1608;
+  cursor: pointer;
+}
+.tavern-hire span { display: flex; align-items: center; justify-content: center; margin-top: 6px; font: bold 13px 'Segoe UI', sans-serif; }
+.tavern-hire .res { margin: 0 3px 0 0; }
+.tavern-hire:hover:enabled { filter: brightness(1.22); }
+.tavern-hire:active:enabled { transform: translateY(1px); }
+.tavern-hire:disabled { cursor: default; filter: saturate(.3); opacity: .7; }
+
+.tavern-profile { display: grid; gap: 14px; }
+.tavern-profile > div, .tavern-attributes span { display: flex; align-items: center; gap: 10px; }
+.tavern-profile img { width: 84px; border: 1px solid var(--gold); border-radius: 4px; }
+.tavern-profile b { color: #ffe4a2; }
+.tavern-profile .tavern-attributes { display: grid; grid-template-columns: repeat(auto-fit, minmax(143px, 1fr)); }
+.tavern-attributes .upgrade-art { width: 25px; }
+.tavern-skills { flex-wrap: wrap; }
+.tavern-skills .known-skill { margin: 0; }
+.tavern-spell { font-size: 13px; }
+
+@container (max-width: 535px) {
+  [data-tab="tavern"] .town-body { padding: 7px; }
+  .tavern-offer { gap: 8px; padding: 8px; grid-template-columns: 70px minmax(0, 1fr) 137px 72px; }
+  .tavern-stats { max-width: 148px; font-size: 13px; }
+  .tavern-stats span { gap: 2px; }
+  .tavern-stats .upgrade-art { width: 17px; }
+}
+@container (max-width: 493px) {
+  [data-tab="tavern"] .town-panel-title { gap: 8px; padding: 6px 8px; }
+  [data-tab="tavern"] .town-panel-title b { font-size: 21px; }
+  [data-tab="tavern"] .town-panel-title .structure-art { right: 19%; opacity: .5; }
+  .tavern-offer {
+    grid-template-columns: 68px minmax(0, 1fr) 70px;
+    grid-template-areas: 'face identity hire' 'army army army';
+    column-gap: 11px;
+  }
+  .tavern-army { border-top: 1px solid #85643c70; padding-top: 6px; gap: 6px; }
+  .tavern-army > span { width: auto; font-size: 13px; }
+  .tavern-army > span::before, .tavern-army > span::after { display: none; }
+  .tavern-army .creature-button { padding: 0; align-items: center; }
+  .tavern-army .creature-button img { width: 28px; }
+  .tavern-army .creature-button span { position: static; padding: 0 4px; font-size: 11px; }
+}
+@container (max-width: 356px) {
+  .tavern-offer { grid-template-columns: 56px minmax(0, 1fr) 62px; column-gap: 8px; padding: 6px; }
+  .tavern-stats { font-size: 12px; }
+  .tavern-stats .upgrade-art { width: 15px; }
+  .tavern-identity strong { font-size: 16px; }
+  .tavern-army > span { display: none; }
+  .tavern-hire span { font-size: 12px; }
+}

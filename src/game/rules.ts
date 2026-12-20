@@ -102,7 +102,16 @@ export function quantityWord(n: number): string {
   if (n < 50) return 'Lots of';
   if (n < 100) return 'A horde of';
   if (n < 250) return 'A throng of';
+  if (n < 500) return 'A swarm of';
+  if (n < 1000) return 'Zounds of';
   return 'A legion of';
+}
+
+/** Only pass estimates to the scouting UI, including accessible labels and tooltips. */
+export function scoutArmy(army: Army) {
+  return army.flatMap(stack => stack && stack.n > 0
+    ? [{ id: stack.id, quantity: quantityWord(stack.n) }]
+    : []);
 }
 
 export function dateOf(day: number) {

@@ -1,4 +1,4 @@
-import { buildingsFor } from '../data/buildings';
+import { buildingsFor, downgradeCapitol } from '../data/buildings';
 import { CREATURES } from '../data/creatures';
 import { ARTIFACTS, HEROES, SKILLS } from '../data/heroes';
 import { SPELLS } from '../data/spells';
@@ -260,6 +260,13 @@ export function decodeSave(raw: string) {
     const { savedAt, selected, routes, ...state } = JSON.parse(raw);
     const game = state as GameState;
     if (!valid(game)) return null;
+    // Legacy campaigns could have several Capitols. Retain the first per owner in save order.
+    const capitals = new Set<number>();
+    for (const town of game.towns) {
+      if (!town.buildings.includes('hall4')) continue;
+      if (capitals.has(town.owner)) downgradeCapitol(town);
+      capitals.add(town.owner);
+    }
     // Only restore destinations. Terrain, guards and movement can change between days.
     const destinations = new Map<number, Destination>();
     const own = (id: number) => game.heroes.some((h) => h.id === id && h.owner === 0 && h.stationedAt === undefined);

@@ -1,4 +1,4 @@
-import type { Cost, FactionId, ResId } from '../game/types';
+import type { Cost, FactionId, ResId, Town } from '../game/types';
 import { CREATURES, factionCreatures } from './creatures';
 
 export interface BuildingDef {
@@ -32,6 +32,12 @@ const RARE: Record<FactionId, [ResId, ResId]> = {
 
 const cache = new Map<FactionId, BuildingDef[]>();
 
+/** City Hall remains after conquest. Older saves may only list the highest hall. */
+export function downgradeCapitol(town: Town) {
+  town.buildings = town.buildings.filter((id) => id !== 'hall4');
+  if (!town.buildings.includes('hall3')) town.buildings.push('hall3');
+}
+
 /** Siege rules and the adventure-map silhouette use the highest completed defense. */
 export function fortificationLevel(buildings: string[]) {
   return buildings.includes('castle') ? 3 : buildings.includes('citadel') ? 2 : buildings.includes('fort') ? 1 : 0;
@@ -64,7 +70,7 @@ export function buildingsFor(f: FactionId): BuildingDef[] {
     { id: 'hall1', name: 'Village Hall', desc: 'Earns 500 gold per day.', cost: { gold: 0 }, requires: [], income: 500 },
     { id: 'hall2', name: 'Town Hall', desc: 'Earns 1000 gold per day.', cost: { gold: 2500 }, requires: ['hall1', 'tavern'], income: 1000 },
     { id: 'hall3', name: 'City Hall', desc: 'Earns 2000 gold per day.', cost: { gold: 5000 }, requires: ['hall2', 'market', 'guild1'], income: 2000 },
-    { id: 'hall4', name: 'Capitol', desc: 'Earns 4000 gold per day.', cost: { gold: 10000 }, requires: ['hall3', 'citadel'], income: 4000 },
+    { id: 'hall4', name: 'Capitol', desc: '4,000 gold/day · One per player', cost: { gold: 10000 }, requires: ['hall3', 'citadel'], income: 4000 },
     { id: 'tavern', name: 'Tavern', desc: 'Lets you hire heroes.', cost: { gold: 500, wood: 5 }, requires: [] },
     { id: 'market', name: 'Marketplace', desc: 'Lets you trade resources.', cost: { gold: 500, wood: 5 }, requires: [] },
     { id: 'fort', name: 'Fort', desc: 'Stone walls and a gate.', cost: { gold: 2500, wood: 5, ore: 5 }, requires: [] },
@@ -115,3 +121,4 @@ export function marketRate(from: ResId, to: ResId) {
 }
 
 export const HERO_COST = 2500;
+export const HERO_LIMIT = 4;

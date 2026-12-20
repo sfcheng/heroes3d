@@ -18,6 +18,59 @@ import { HERO_DEFS } from '../src/data/heroes';
 const hero = HERO_DEFS[0];
 const game = (scenario: (typeof MAPS)[number]) =>
   Game.create({ scenario, faction: hero.faction, heroId: hero.id, difficulty: 1 });
+
+// A conquered Capitol only survives if it is the new owner's first.
+for (const ownsCapitol of [true, false]) {
+  const campaign = game(MAPS[0]);
+  const [home, enemy] = campaign.state.towns;
+  const defender = campaign.visitingHero(home)!;
+  const invader = campaign.visitingHero(enemy)!;
+  for (const t of [home, enemy]) {
+    t.buildings.push('hall2', 'market', 'guild1', 'hall3', 'fort', 'citadel');
+    campaign.state.players[t.owner].res.gold = 30000;
+  }
+  assert(campaign.build(home, 'hall4'));
+  home.built = false;
+  campaign.state.current = invader.owner;
+  if (ownsCapitol) assert(campaign.build(enemy, 'hall4'));
+  enemy.built = false;
+  defender.y++;
+  await campaign.assaultTown(invader, home, null);
+  assert.equal(home.owner, invader.owner);
+  assert.equal(home.buildings.includes('hall4'), !ownsCapitol);
+  assert(home.buildings.includes('hall3'));
+  const second = ownsCapitol ? home : enemy;
+  const funds = campaign.state.players[invader.owner].res.gold;
+  assert.equal(campaign.build(second, 'hall4'), false);
+  assert.equal(campaign.state.players[invader.owner].res.gold, funds);
+  assert.equal(second.built, false);
+
+  invader.x = enemy.x;
+  invader.y = enemy.y;
+  campaign.state.current = defender.owner;
+  await campaign.assaultTown(defender, home, null);
+  const saved = decodeSave(encodeSave(campaign.state, defender.id))!;
+  const restored = new Game(saved.state);
+  const town = restored.townsOf(0)[0];
+  assert.equal(town.buildings.includes('hall4'), !ownsCapitol);
+  assert.equal(restored.income(restored.human).gold, ownsCapitol ? 2000 : 4000);
+  if (ownsCapitol) {
+    restored.human.res.gold = 9999;
+    assert(!restored.build(town, 'hall4'));
+    restored.human.res.gold = 10000;
+    assert(restored.build(town, 'hall4'));
+    assert.equal(restored.human.res.gold, 0);
+    assert.equal(restored.income(restored.human).gold, 4000);
+    assert(town.built);
+    // Simulate a save made before the one-Capitol rule.
+    restored.state.towns[1].owner = 0;
+    const legacy = decodeSave(encodeSave(restored.state, null))!;
+    assert.deepEqual(legacy.state.towns.map((t) => t.buildings.includes('hall4')), [true, false]);
+    assert(legacy.state.towns[1].buildings.includes('hall3'));
+  }
+}
+console.log('Capitol capture, recapture, rebuilding and legacy save checks passed.');
+
 const { state } = game(MAPS[0]);
 const slots = new Map<string, string>();
 let quota = Infinity;

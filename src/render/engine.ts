@@ -46,7 +46,6 @@ export class Engine {
     this.applyGraphics();
     window.addEventListener('resize', () => this.applyGraphics());
 
-    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('pointerdown', (e) => {
       this.down = { x: e.clientX, y: e.clientY, button: e.button };
       canvas.setPointerCapture(e.pointerId);

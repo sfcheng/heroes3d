@@ -17,7 +17,7 @@ import { Game } from '../src/game/game';
 import { decodeSave, encodeSave } from '../src/game/saves';
 import { MAPS, type Scenario } from '../src/game/mapgen';
 import { flood, tilePassable } from '../src/game/path';
-import { armyPower, emptyArmy, heroPower, transferTroops } from '../src/game/rules';
+import { armyPower, emptyArmy, heroPower, quantityWord, scoutArmy, transferTroops } from '../src/game/rules';
 import { RES_IDS, T_MOUNTAIN, T_WATER, T_PORT, T_STAIRS, T_SAND, T_SNOW, T_MARSH, T_ASH,
   T_LAVA, T_CAVERN } from '../src/game/types';
 
@@ -86,14 +86,12 @@ async function checkMeetings() {
 function checkRecruitment() {
   const g = Game.create({ scenario: MAPS[0], difficulty: 1 });
   for (const t of g.state.towns) {
+    g.state.current = t.owner;
     const hero = g.visitingHero(t)!;
     const id = Object.keys(t.avail)[0];
     const stock = t.avail[id];
     const wallet = g.state.players[t.owner].res;
     const before = JSON.stringify([wallet, t.avail, t.garrison, hero.army]);
-    hero.y++;
-    assert(g.recruitLimit(t, id) === 0 && g.recruit(t, id, 1) === 0 && g.recruitAll(t) === 0, 'remote recruitment');
-    hero.y--;
     hero.owner = 1 - t.owner;
     assert(g.recruitAll(t) === 0, 'enemy visitor unlocked recruitment');
     hero.owner = t.owner;
@@ -108,6 +106,31 @@ function checkRecruitment() {
     assert(t.avail[id] === 0 && t.garrison.every((st) => !st), 'recruits went to the garrison');
     assert(wallet.gold === gold - stock * CREATURES[id].cost.gold!, 'incorrect recruitment price');
   }
+
+  const remote = Game.create({ scenario: MAPS[0], difficulty: 1 });
+  const town = remote.townsOf(0)[0], hero = remote.visitingHero(town)!;
+  const id = Object.keys(town.avail)[0], price = CREATURES[id].cost.gold!;
+  const stock = town.avail[id], gold = remote.human.res.gold;
+  const original = JSON.stringify(hero.army);
+  hero.y++;
+  assert(!remote.recruitAll(remote.townsOf(1)[0]), 'recruited in rival town');
+  assert(remote.recruitLimit(town, id) === stock, 'empty garrison cannot recruit');
+  assert(remote.recruit(town, id, 1) === 1, 'single garrison recruit');
+  const plan = remote.recruitmentPlan(town);
+  assert(plan.total === stock - 1 && plan.cost.gold === price * (stock - 1), 'garrison preview');
+  assert(town.garrison[0]?.n === 1 && remote.human.res.gold === gold - price, 'preview spent funds');
+  assert(remote.recruitAll(town) === stock - 1 && !remote.recruitAll(town), 'bulk garrison recruitment');
+  assert(town.garrison[0]?.id === id && town.garrison[0].n === stock && !town.avail[id], 'garrison stack merge');
+  assert(remote.human.res.gold === gold - price * stock && remote.stats.recruited === stock, 'garrison costs');
+  assert(JSON.stringify(hero.army) === original, 'remote hero received recruits');
+  const saved = decodeSave(encodeSave(remote.state, null));
+  assert(saved?.state.towns.find((t) => t.id === town.id)?.garrison[0]?.n === stock, 'saved garrison');
+  hero.y--;
+  const previous = hero.army.find((s) => s?.id === id)?.n ?? 0;
+  assert(remote.changeGuard(town), 'station hero with new garrison');
+  town.avail[id] = 1;
+  assert(remote.recruitAll(town) === 1 && hero.army.find((s) => s?.id === id)?.n === previous + stock + 1,
+    'stationed hero did not receive troops');
 }
 
 async function checkRivals() {
@@ -116,12 +139,46 @@ async function checkRivals() {
   g.hooks.enemyTurn = (p) => { turns.push(p.id); };
   await g.endTurn();
   assert(turns.join() === '1,2,3' && g.state.current === 0 && g.state.day === 2, 'AI turn order');
+  const news: string[] = [];
+  g.hooks.message = async (_, text) => { news.push(text); };
+  g.hooks.gameOver = () => news.push('Game over');
   for (const id of [2, 1, 3]) {
     g.state.heroes = g.state.heroes.filter((h) => h.owner !== id);
+    await g.checkEnd();
+    assert(g.state.players[id].alive, 'a player with a town is still alive');
     for (const town of g.townsOf(id)) town.owner = 0;
-    g.checkEnd();
+    await g.checkEnd();
     assert(g.state.winner === (id === 3 ? 0 : null), 'victory requires eliminating every rival');
   }
+  assert(news.join('|') === 'The Green player is defeated.|The Red player is defeated.|The Purple player is defeated.|Game over',
+    'each elimination announced once before game over');
+
+  const exile = Game.create({ scenario: MAPS[6], difficulty: 1 });
+  news.length = 0;
+  exile.hooks.message = async (_, text) => { news.push(text); };
+  for (const town of exile.state.towns) town.owner = 3;
+  for (const p of exile.state.players) p.noTownDays = 6;
+  await exile.checkEnd();
+  assert(!news.length, 'townless heroes still have time to capture a town');
+  exile.human.noTownDays = exile.state.players[1].noTownDays = 7;
+  await exile.checkEnd();
+  await exile.checkEnd();
+  assert(news.join('|') === 'The Blue player is defeated.|The Red player is defeated.', 'simultaneous eliminations');
+}
+
+function checkScouting() {
+  for (const [low, high, label] of [
+    [1, 4, 'A few'], [5, 9, 'Several'], [10, 19, 'A pack of'], [20, 49, 'Lots of'],
+    [50, 99, 'A horde of'], [100, 249, 'A throng of'], [250, 499, 'A swarm of'],
+    [500, 999, 'Zounds of'], [1000, 10000, 'A legion of'],
+  ] as const) {
+    assert(quantityWord(low) === label && quantityWord(high) === label, 'scouting range ' + label);
+  }
+  const army = [null, {id:'archer', n:3}, {id:'archer', n:15}, null, {id:'seraph', n:21}];
+  const report = scoutArmy(army);
+  assert(JSON.stringify(report) === JSON.stringify([
+    {id:'archer', quantity:'A few'}, {id:'archer', quantity:'A pack of'}, {id:'seraph', quantity:'Lots of'},
+  ]), 'scouting must preserve occupied stacks without exposing exact counts');
 }
 
 function checkMapCursors() {
@@ -513,6 +570,20 @@ function checkMarketAndTurns() {
   battle.shoot(archer, target);
   const after = battle.next([]);
   assert(archer.shots === shots - 2 && after && (after.kind !== 'unit' || after.unit !== archer), 'morale chain');
+
+  // A strike reports actual casualties even with a wounded top unit or excess damage.
+  const impacts = new Combat(setup, { s: 42 });
+  const [shooter, victim] = impacts.units;
+  shooter.luck = shooter.morale = 0;
+  for (const [count, hp, expected] of [[1, victim.def.hp, 0], [1, 1, 1], [5000, victim.def.hp, 99]]) {
+    shooter.count = count;
+    victim.hp = hp;
+    const events = impacts.shoot(shooter, victim);
+    const hit = events.find((e) => e.t === 'strike');
+    assert(hit && hit.killed === expected && hit.left === victim.count, 'incorrect casualties on hit');
+    const summary = hit.dmg + ' damage' + (expected ? ', ' + expected + ' lost' : '') + '.';
+    assert(events.some((e) => e.t === 'log' && e.text.endsWith(summary)), 'missing hit details in battle history');
+  }
 }
 
 async function checkSieges() {
@@ -638,7 +709,12 @@ function checkFactions() {
     const offers = g.tavernOffers(t);
     const visitor = offers.find(o => HEROES[o.defId].faction !== faction)!;
     const gold = g.human.res.gold;
-    assert(g.hire(t, visitor)?.defId === visitor.defId, 'hire visitor');
+    const recruit = g.hire(t, visitor)!;
+    assert(recruit?.defId === visitor.defId, 'hire visitor');
+    for (const [id, lo, hi] of HEROES[visitor.defId].army) {
+      const stack = recruit.army.find(s => s?.id === id);
+      assert(stack && stack.n >= lo && stack.n <= hi, 'tavern starting army range');
+    }
     assert(!g.hire(t, visitor) && g.human.res.gold === gold - HERO_COST, 'stale offer cost');
     const week1 = g.tavernOffers(t).map(o => o.defId);
     assert(!week1.includes(visitor.defId), 'visitor offered twice');
@@ -650,6 +726,15 @@ function checkFactions() {
     assert(g.tavernOffers(other).filter(o => HEROES[o.defId].faction === other.faction).length === 2, 'captured tavern');
     g.state.usedHeroes.push(...defs.map(d=>d.id).filter(id=>!g.state.usedHeroes.includes(id)));
     assert(g.tavernOffers(t).length === 3 && g.tavernOffers(t).every(o=>HEROES[o.defId].faction !== faction), 'local pool exhausted');
+    g.state.heroes.splice(g.state.heroes.indexOf(recruit), 1);
+    recruit.army = emptyArmy();
+    g.human.fled.push(recruit);
+    g.human.res.gold = HERO_COST;
+    const preview = g.returningStack(t);
+    assert(preview.id === buildingDef(t.faction, 'dwell1').creature && preview.n === 10, 'returning hero preview');
+    const rehire = g.hire(t, g.tavernOffers(t)[0]);
+    assert(rehire === recruit && rehire.army[0]?.id === preview.id && rehire.army[0].n === preview.n &&
+      rehire.army.filter(Boolean).length === 1 && !g.human.res.gold, 'rehire matches preview');
   }
 }
 
@@ -661,6 +746,7 @@ const verbose = process.argv.includes('-v');
 await checkMeetings();
 await checkRivals();
 checkRecruitment();
+checkScouting();
 checkMapCursors();
 await checkVoyages();
 checkMaps();

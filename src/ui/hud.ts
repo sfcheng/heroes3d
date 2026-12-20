@@ -2,6 +2,7 @@ import type { App } from '../app';
 import { tips } from '../core/preferences';
 import { showControls } from './guide';
 import { FACTION_NAMES, levelAt, terrainInk, T_CAVERN, T_STAIRS, T_PORT } from '../game/types';
+import { scoutingReport } from './scouting';
 import { mapAction } from './adventureCursors';
 import { doorLabel, habitats, habitatGrowth } from '../game/sites';
 import { DOOR_COST } from '../game/path';
@@ -16,7 +17,7 @@ import { creaturePortrait, heroPortrait } from '../render/portraits';
 import { mineIcon, spellIcon, upgradeIcon } from './illustrations';
 import { openSpellbook } from './spellbook';
 import { kingdom } from './kingdom';
-import { armyRow, costHtml, dialog, h, hex, movement, resIcon, uiRoot } from './dom';
+import { armyRow, bindDetails, costHtml, dialog, h, hex, movement, resIcon, uiRoot } from './dom';
 
 const MINE_NAMES: Record<string, string> = {
   gold: 'Gold Mine', wood: 'Sawmill', ore: 'Ore Pit', mercury: "Alchemist's Lab",
@@ -24,11 +25,17 @@ const MINE_NAMES: Record<string, string> = {
 };
 
 /** Inspect a map object without selecting it or changing the planned route. */
-function describeTile(app: App, x: number, y: number): string | null {
+function describeTile(app: App, x: number, y: number): string | HTMLElement | null {
   const g = app.game, s = g.state;
   const hero = g.heroAt(x, y);
   const sel = app.hero;
   const i = y*s.map.w+x, tile=s.map.terrain[i];
+  if (!g.human.explored[i]) return null;
+  // A visitor at a hostile gate is still a scoutable hero.
+  if (hero && hero.owner !== g.human.id) {
+    const risk = sel ? threat(heroPower(hero) / Math.max(1, heroPower(sel))) : null;
+    return scoutingReport(hero, s.players[hero.owner], risk);
+  }
   const door=g.objAt(x,y);
   if (door?.type==='door' && (!hero || hero===sel)) {
     const link=door.link!, dest=s.map.w;
@@ -43,18 +50,15 @@ function describeTile(app: App, x: number, y: number): string | null {
   }
   if (!hero && s.boats?.includes(i)) return '<b>⚓ Moored boat</b><br>Ready to board';
   const gate = g.townAt(x, y);
-  if (gate && (!hero || hero === sel || hero.owner !== 0 || !sel)) {
+  if (gate && (!hero || hero === sel || !sel)) {
     const action = gate.owner !== 0 ? 'Siege' : sel && !hero ? 'Move to gate' : 'Enter town';
     const commander = g.townHero(gate);
     return `<b>${gate.name}</b> · ${action}${commander ? '<br>♜ ' + commander.name : ''}`;
   }
   if (hero) {
-    const owner = s.players[hero.owner];
-    if (sel && hero !== sel && hero.owner === sel.owner)
+    if (sel && hero !== sel)
       return `<b>${hero.name}</b><br>⇄ ${g.canMeet(sel, hero) ? 'Exchange troops' : 'Meet to exchange troops'}`;
-    if (hero.owner === 0) return `<b>${hero.name}</b><br>Level ${hero.level} ${hero.cls}`;
-    const ratio = sel ? heroPower(hero) / Math.max(1, heroPower(sel)) : 1;
-    return `<b>${hero.name}</b> (${owner.name})<br>Level ${hero.level} ${hero.cls}<br>Threat: ${threat(ratio)}`;
+    return `<b>${hero.name}</b><br>Level ${hero.level} ${hero.cls}`;
   }
   const o = g.objAt(x, y);
   const town = o ? undefined : g.townCovering(x, y);
@@ -224,10 +228,11 @@ export class Hud {
   inspect(x: number, y: number) {
     const info = describeTile(this.app, x, y);
     if (!info) return;
-    const guarded = mapAction(this.app.game, x, y) === 'guarded';
+    const report = typeof info !== 'string';
+    const guarded = !report && mapAction(this.app.game, x, y) === 'guarded';
     void dialog<void>({
-      title: guarded ? '⚔ Guarded' : 'Inspect',
-      body: h('div', 'map-inspection', info),
+      title: report ? 'Scouting report' : guarded ? '⚔ Guarded' : 'Inspect',
+      body: report ? info : h('div', 'map-inspection', info),
       buttons: [{ label: 'Close', primary: true, value: undefined }],
       escape: undefined,
     });
@@ -297,7 +302,15 @@ export class Hud {
       const image = h('img');
       image.src = portrait;
       image.alt = '';
-      card.append(image);
+      if (other && other.owner !== hero.owner) {
+        const scout = h('button', 'route-scout');
+        scout.title = 'Scout ' + other.name;
+        scout.setAttribute('aria-label', scout.title);
+        scout.append(image);
+        scout.onclick = () => this.inspect(x, y);
+        bindDetails(scout, () => this.inspect(x, y));
+        card.append(scout);
+      } else card.append(image);
     }
     card.append(info, go, cancel);
     card.title = 'Estimated arrival with the current army';

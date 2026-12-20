@@ -7,8 +7,8 @@ import { buildingDef, buildingsFor } from '../src/data/buildings';
 import { FACTIONS, RES_IDS, type FactionId } from '../src/game/types';
 import { decodeSave, encodeSave } from '../src/game/saves';
 import { emptyArmy } from '../src/game/rules';
-import { Combat } from '../src/game/combat';
-import { autoResolve } from '../src/game/combatAI';
+import { Combat, unitHp } from '../src/game/combat';
+import { aiAct, autoResolve } from '../src/game/combatAI';
 import { plotOf } from '../src/render/townPlans';
 import { aiTurn } from '../src/game/ai';
 
@@ -35,7 +35,7 @@ for (const [i, f] of FACTIONS.entries()) {
     assert.equal(u.baseId, c.id);
     assert.equal(u.tier, c.tier);
     assert(u.attack > c.attack && u.defense > c.defense && u.hp > c.hp && u.power > c.power);
-    assert.equal(new Set(u.abilities).size, c.abilities.length + 1);
+    assert.equal(new Set(u.abilities).size, c.abilities.length + (u.id === 'seraph' ? 2 : 1));
     assert.notDeepEqual(c.model, u.model);
     if (c.tier !== 1) {
       assert(!g.build(town, project.id));
@@ -107,7 +107,6 @@ for (const [i, f] of FACTIONS.entries()) {
   g.human.res.gold = 50;
   assert(!g.promote(town, hero.army, 0, 1));
   assert(!g.promote(town, army.slice(), 0, 1));
-  assert.equal(g.recruit(town, 'levy', 1), 0);
   assert(g.promote(town, army, 0, 2));
   assert.equal(g.human.res.gold, 30);
   assert.deepEqual(army[0], { id: 'peasant', n: 3 });
@@ -115,6 +114,20 @@ for (const [i, f] of FACTIONS.entries()) {
   assert.equal(g.human.res.gold, 0);
   assert.deepEqual(army.filter(Boolean), [{ id: 'levy', n: 5 }]);
   assert.deepEqual(town.avail, stock);
+  assert.equal(g.recruitAll(town), 0);
+  g.human.res.gold = 50;
+  assert.equal(g.recruit(town, 'levy', 1), 1);
+  assert.equal(g.recruitAll(town), 1);
+  assert.equal(g.human.res.gold, 0);
+  assert.equal(town.avail.peasant, stock.peasant - 2);
+  assert.deepEqual(army.filter(Boolean), [{ id: 'levy', n: 7 }]);
+  g.human.res.gold = 1000;
+  army.fill(null);
+  for (const [slot, c] of factionCreatures('haven').entries()) army[slot] = { id: c.id, n: 1 };
+  assert.equal(g.recruitLimit(town, 'levy'), 0);
+  assert.equal(g.recruitAll(town), 0);
+  assert.equal(g.recruitAll(town, new Set(['peasant'])), stock.peasant - 2);
+  assert.equal(army[0]?.n, stock.peasant - 1);
 }
 {
   const { g, town, hero } = setup();
@@ -167,5 +180,62 @@ for (const [i, f] of FACTIONS.entries()) {
   a.def = CREATURES.archer;
   b.def = { ...b.def, abilities: ['steadfast'] };
   assert(hit() < base);
+}
+{
+  const { hero } = setup();
+  const battle = () => new Combat({
+    att: { hero, name: hero.name, owner: 0, army: [
+      { id: 'seraph', n: 3 }, { id: 'cavalier', n: 5 }, { id: 'angel', n: 1 },
+    ] },
+    def: { hero: null, name: 'Foes', owner: 1, army: [{ id: 'archer', n: 5000 }] },
+    town: false, terrain: 0,
+  }, { s: 14 });
+  const c = battle();
+  const [caster, ally, angel, enemy] = c.units;
+  const mana = hero.mana;
+  assert.equal(c.gracePower(caster), 300);
+  assert.equal(c.gracePower(angel), 0);
+  assert(caster.def.abilities.includes('noRetaliation'));
+  assert.deepEqual(c.divineGrace(caster, ally), []);
+  enemy.hp--;
+  assert.deepEqual(c.divineGrace(caster, enemy), []);
+  caster.count = 2;
+  caster.atb = 1;
+  caster.morale = 0;
+  ally.count = 1;
+  ally.hp = 50;
+  const preview = c.gracePreview(caster, ally);
+  assert.equal(preview?.amount, 200);
+  assert.equal(preview?.raised, 2);
+  assert.equal(unitHp(ally), 50);
+  assert(c.divineGrace(caster, ally).some((e) => e.t === 'heal' && e.raised === 2 && e.left === 3));
+  assert.equal(unitHp(ally), 250);
+  assert.equal(caster.atb, 0);
+  assert.equal(hero.mana, mana);
+  assert.deepEqual(c.divineGrace(caster, ally), []);
+  assert.equal(c.gracePower(caster), 0);
+  assert.equal(c.result().losses[0].cavalier, 2);
+
+  const next = battle();
+  const [fresh, fallen, blocker, shooter] = next.units;
+  assert.equal(next.gracePower(fresh), 300);
+  next.shoot(shooter, fallen);
+  assert(fallen.dead);
+  blocker.x = fallen.x;
+  blocker.y = fallen.y;
+  assert(aiAct(next, { kind: 'unit', unit: fresh }).some((e) => e.t === 'heal' && e.raised === 4));
+  assert(!fallen.dead && next.fits(fallen.x, fallen.y, fallen));
+  assert.equal(next.unitAt(blocker.x, blocker.y), blocker);
+  assert.equal(unitHp(fallen), 300);
+  assert.equal(next.result().armies[0][1]?.n, 4);
+  assert.equal(next.result().losses[0].cavalier, 1);
+
+  const small = battle();
+  const [healer, wounded] = small.units;
+  wounded.hp -= 9;
+  assert.equal(small.gracePreview(healer, wounded)?.amount, 9);
+  small.divineGrace(healer, wounded);
+  assert.equal(wounded.hp, wounded.def.hp);
+  assert.equal(wounded.count, wounded.start);
 }
 console.log('35 elite recruits, upgrades, combat, AI and save checks passed.');

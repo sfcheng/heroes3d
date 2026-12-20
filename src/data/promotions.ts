@@ -8,7 +8,7 @@ type Rank = [
   name: string,
   plural: string,
   dwelling: string,
-  trait: string,
+  trait: string | string[],
   gold: number,
   attack: number,
   defense: number,
@@ -23,7 +23,7 @@ const ranks: Rank[] = [
   ['griffin', 'sungriffin', 'Sun Griffin', 'Sun Griffins', 'Sunspire', 'jousting', 100, 3, 2, 8, 0xe8bb68, 0xfff4db],
   ['priest', 'bishop', 'Bishop', 'Bishops', 'Grand Cathedral', 'magicResist', 220, 2, 3, 17, 0xfff3cd, 0xe1ae34],
   ['cavalier', 'paladin', 'Paladin', 'Paladins', 'Paladin Court', 'steadfast', 500, 3, 4, 26, 0xf7f1df, 0x254ea3],
-  ['angel', 'seraph', 'Seraph', 'Seraphim', 'Sanctum of Dawn', 'noRetaliation', 1200, 4, 5, 50, 0xfff9ec, 0xffca55],
+  ['angel', 'seraph', 'Seraph', 'Seraphim', 'Sanctum of Dawn', ['noRetaliation', 'divineGrace'], 1200, 4, 5, 50, 0xfff9ec, 0xffca55],
 
   ['imp', 'sparkimp', 'Cinder Imp', 'Cinder Imps', 'Ember Furnace', 'noRetaliation', 15, 2, 1, 2, 0x741635, 0xf34a1b],
   ['demon', 'brimstone', 'Brimstone Guard', 'Brimstone Guards', 'Brimstone Gate', 'fury', 20, 2, 2, 4, 0x412530, 0xdc4714],
@@ -132,7 +132,7 @@ export function eliteCreatures(base: CreatureDef[]) {
       shots: c.shots ? c.shots + 4 : 0,
       cost: { ...c.cost, gold: c.cost.gold! + premium },
       power: Math.ceil(c.power * (1 + premium / c.cost.gold!)),
-      abilities: [...c.abilities, ability],
+      abilities: c.abilities.concat(ability),
       model: regalia(c, body, accent),
     };
     return upgraded;

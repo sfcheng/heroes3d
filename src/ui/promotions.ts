@@ -31,8 +31,9 @@ function comparison(elite: CreatureDef) {
     stats.append(
       h('div', '', `<span>${label}</span><b>${old}</b>` + (old === next ? '' : ` → <strong>${next}</strong>`)),
     );
-  const ability = ABILITY_TEXT[elite.abilities.at(-1)!];
-  body.append(pair, stats, h('div', 'new-trait', '✦ ' + ability));
+  body.append(pair, stats);
+  for (const ability of elite.abilities.filter((id) => !base.abilities.includes(id)))
+    body.append(h('div', 'new-trait', '✦ ' + ABILITY_TEXT[ability]));
   return body;
 }
 

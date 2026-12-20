@@ -1,5 +1,5 @@
 import { pick, rnd, rndInt, shuffle, type Rng } from '../core/util';
-import { buildingDef, buildingsFor, fortificationLevel, HERO_COST, marketRate } from '../data/buildings';
+import { buildingDef, buildingsFor, downgradeCapitol, fortificationLevel, HERO_COST, HERO_LIMIT, marketRate } from '../data/buildings';
 import { CREATURES, promotionCost } from '../data/creatures';
 import { ARTIFACTS, CLASS_WEIGHTS, HERO_DEFS, HEROES, MAX_SKILLS, SKILL_LIST } from '../data/heroes';
 import { SPELL_LIST, SPELLS } from '../data/spells';
@@ -14,7 +14,7 @@ import {
   addToArmy, armyCount, BOAT_COST, canAfford, copyArmy, earnedXp, emptyArmy, heroStat, maxAffordable, maxMana, maxMove, pay, splitStack, weekOf, xpForLevel,
 } from './rules';
 import {
-  FACTIONS, FACTION_NAMES, PLAYER_COLORS, RES_IDS, RES_NAMES, STAT_NAMES,
+  FACTIONS, FACTION_NAMES, PLAYER_COLORS, playerColorName, RES_IDS, RES_NAMES, STAT_NAMES,
   type FactionId, type GameState, type Hero, type MapObj, type Player, type ResId, type Resources,
   type StatId, type Town, type Army,
 } from './types';
@@ -629,6 +629,15 @@ export class Game {
   }
 
   private async battle(setup: BattleSetup): Promise<BattleResult> {
+    for (const team of [setup.att, setup.def]) {
+      const player = this.state.players[team.owner];
+      if (!player) continue;
+      team.gold = player.res.gold;
+      team.ai = player.ai;
+      // Leaving the last defended town with no other hero ends the campaign.
+      const losingTown = team === setup.def && setup.town;
+      team.lastStand = this.townsOf(team.owner).length <= Number(losingTown) && this.heroesOf(team.owner).length === 1;
+    }
     const humanIn = this.isHuman(setup.att.owner) || this.isHuman(setup.def.owner);
     const res = humanIn && this.hooks.battle ? await this.hooks.battle(setup) : autoResolve(setup, this.state.rng);
     // Only the committed result counts. A preview may be rejected in favour of manual play.
@@ -644,18 +653,22 @@ export class Game {
     copyArmy(setup.def.army, res.armies[1]);
     const win = res.winner === 0 ? setup.att : setup.def;
     const lose = res.winner === 0 ? setup.def : setup.att;
-    if (lose.hero) this.loseHero(lose.hero, res.fled >= 0, win.hero);
+    if (res.surrenderGold) {
+      this.state.players[lose.owner].res.gold -= res.surrenderGold;
+      if (win.owner >= 0) this.state.players[win.owner].res.gold += res.surrenderGold;
+    }
+    if (lose.hero) this.loseHero(lose.hero, res.fled >= 0 || !!res.surrenderGold, win.hero);
     if (win.hero && this.alive(win.hero)) await this.grantXp(win.hero, res.xp[res.winner]);
     return res;
   }
 
-  private loseHero(h: Hero, fled: boolean, victor: Hero | null) {
+  private loseHero(h: Hero, canReturn: boolean, victor: Hero | null) {
     const s = this.state;
     delete h.stationedAt;
     const i = s.heroes.indexOf(h);
     if (i >= 0) s.heroes.splice(i, 1);
-    if (fled) {
-      h.army = emptyArmy();
+    if (canReturn) {
+      // The committed result already emptied fleeing armies and preserved paid survivors.
       s.players[h.owner].fled.push(h);
     } else if (victor) {
       victor.artifacts.push(...h.artifacts);
@@ -674,7 +687,7 @@ export class Game {
     });
     if (res.winner === 0) this.removeObj(m);
     else m.count = Math.max(1, armyCount(army));
-    this.checkEnd();
+    await this.checkEnd();
     return res.winner === 0;
   }
 
@@ -687,7 +700,7 @@ export class Game {
         : this.state.map.terrain[target.y * this.state.map.w + target.x],
       town: false,
     });
-    this.checkEnd();
+    await this.checkEnd();
     return res.winner === 0;
   }
 
@@ -718,6 +731,8 @@ export class Game {
       if (r.winner !== 0) return this.checkEnd();
     }
     const prev = town.owner;
+    const downgrade = town.buildings.includes('hall4') && this.hasCapitol(hero.owner);
+    if (downgrade) downgradeCapitol(town);
     if (this.isHuman(hero.owner)) this.stats.captured++;
     const fx = hero.x,
       fy = hero.y;
@@ -727,9 +742,10 @@ export class Game {
     hero.y = town.y;
     await this.hooks.heroStep?.(hero, fx, fy, town.x, town.y);
     this.reveal(hero.owner, town.x, town.y - 1, VISION + 2);
-    this.checkEnd();
-    if (this.isHuman(prev)) await this.hooks.message?.('Town lost', `${hero.name} has captured ${town.name}!`);
-    else if (this.isHuman(hero.owner)) await this.hooks.message?.('Town captured', `${town.name} is now yours.`);
+    const notice = downgrade ? ' Capitol downgraded to City Hall.' : '';
+    if (this.isHuman(prev)) await this.hooks.message?.('Town lost', `${hero.name} has captured ${town.name}!${notice}`);
+    else if (this.isHuman(hero.owner)) await this.hooks.message?.('Town captured', `${town.name} is now yours.${notice}`);
+    await this.checkEnd();
     if (this.state.winner === null) await this.visitTown(hero, town);
   }
 
@@ -818,11 +834,16 @@ export class Game {
 
   // ---------- towns ----------
 
+  private hasCapitol(owner: number) {
+    return this.state.towns.some((town) => town.owner === owner && town.buildings.includes('hall4'));
+  }
+
   /** Returns why a building cannot be built, or null when it can. */
   buildError(t: Town, id: string): string | null {
     const b = buildingDef(t.faction, id);
     if (!b || !this.state.towns.includes(t)) return 'Unavailable';
     if (t.buildings.includes(id)) return 'Already built';
+    if (id === 'hall4' && this.hasCapitol(t.owner)) return 'Already built in another town';
     const missing = b.requires.filter((r) => !t.buildings.includes(r));
     if (missing.length) return `Requires ${missing.map((r) => buildingDef(t.faction, r).name).join(', ')}`;
     if (t.built) return 'Already built something today';
@@ -887,28 +908,34 @@ export class Game {
     return true;
   }
 
+  /** Recruits join the visitor first, then the commander, otherwise the town itself. */
+  recruitmentTarget(t: Town) {
+    if (!this.state.towns.includes(t) || t.owner !== this.state.current || this.state.winner !== null) return null;
+    const gate = this.heroAt(t.x, t.y);
+    if (gate && gate.owner !== t.owner) return null;
+    return gate ?? this.townHero(t) ?? { name: 'Garrison', army: t.garrison };
+  }
+
   recruitLimit(t: Town, cid: string): number {
-    const hero = this.visitingHero(t) ?? this.townHero(t);
+    const target = this.recruitmentTarget(t);
     const c = CREATURES[cid];
     if (
-      !hero ||
+      !target ||
       !c ||
       c.faction !== t.faction ||
-      !this.state.towns.includes(t) ||
       !t.buildings.includes('dwell' + c.tier) ||
       (c.baseId && this.trainedRank(t, c.baseId) !== cid) ||
-      !hero.army.some((stack) => !stack || stack.id === cid)
+      !target.army.some((stack) => !stack || stack.id === cid)
     )
       return 0;
     return Math.min(t.avail[c.baseId ?? cid] ?? 0, maxAffordable(this.state.players[t.owner].res, c.cost));
   }
 
-  /** A remote town view never authorizes a purchase. Prefer the gate hero, then the commander. */
   recruit(t: Town, cid: string, n: number): number {
-    const hero = this.visitingHero(t) ?? this.townHero(t);
-    if (!hero || !Number.isInteger(n) || n <= 0) return 0;
+    const target = this.recruitmentTarget(t);
+    if (!target || !Number.isInteger(n) || n <= 0) return 0;
     n = Math.min(n, this.recruitLimit(t, cid));
-    if (!n || !addToArmy(hero.army, cid, n)) return 0;
+    if (!n || !addToArmy(target.army, cid, n)) return 0;
     pay(this.state.players[t.owner].res, CREATURES[cid].cost, n);
     t.avail[CREATURES[cid].baseId ?? cid] -= n;
     if (this.isHuman(t.owner)) this.stats.recruited += n;
@@ -917,14 +944,16 @@ export class Game {
 
   /** Reserve the strongest dwellings first, including shared resources and army slots. */
   recruitmentPlan(t: Town, basic = new Set<string>()) {
-    const hero = this.visitingHero(t) ?? this.townHero(t);
+    const target = this.recruitmentTarget(t);
     const orders: { id: string; n: number }[] = [];
+    const cost: Partial<Resources> = {};
+    if (!target) return { orders, cost, total: 0 };
     const wallet = this.state.players[t.owner].res;
     const remaining = { ...wallet };
     const army = emptyArmy();
-    if (hero) copyArmy(army, hero.army);
+    copyArmy(army, target.army);
     for (const b of [...buildingsFor(t.faction)].reverse()) {
-      if (!hero || !b.creature || !t.buildings.includes(b.id)) continue;
+      if (!b.creature || !t.buildings.includes(b.id)) continue;
       const id = basic.has(b.creature) ? b.creature : this.trainedRank(t, b.creature),
         cost = CREATURES[id].cost;
       const n = Math.min(t.avail[b.creature] ?? 0, maxAffordable(remaining, cost));
@@ -932,7 +961,6 @@ export class Game {
       pay(remaining, cost, n);
       orders.push({ id, n });
     }
-    const cost: Partial<Resources> = {};
     for (const id of RES_IDS) if (wallet[id] !== remaining[id]) cost[id] = wallet[id] - remaining[id];
     return { orders, cost, total: armyCount(orders) };
   }
@@ -957,11 +985,20 @@ export class Game {
     return [...p.fled.map((h) => ({ hero: h, defId: h.defId })), ...fresh];
   }
 
-  hireError(t: Town): string | null {
+  /** Troops supplied by the local tavern after a retreat. */
+  returningStack(t: Town) {
+    return { id: buildingDef(t.faction, 'dwell1').creature!, n: 10 };
+  }
+
+  hireCost(hero?: Hero) {
+    return hero && armyCount(hero.army) ? 0 : HERO_COST;
+  }
+
+  hireError(t: Town, hero?: Hero): string | null {
     const p = this.state.players[t.owner];
     if (!t.buildings.includes('tavern')) return 'Requires a Tavern';
-    if (this.heroesOf(p.id).length >= 4) return 'You cannot lead more than 4 heroes';
-    if (p.res.gold < HERO_COST) return 'Not enough gold';
+    if (this.heroesOf(p.id).length >= HERO_LIMIT) return 'Hero limit reached';
+    if (p.res.gold < this.hireCost(hero)) return 'Not enough gold';
     if (!this.freeSpotNear(t)) return 'No room at the gate';
     return null;
   }
@@ -992,8 +1029,9 @@ export class Game {
   }
 
   hire(t: Town, offer: { hero?: Hero; defId: string }): Hero | null {
-    if (this.hireError(t)) return null;
+    if (this.hireError(t, offer.hero)) return null;
     if (!this.tavernOffers(t).some((o) => o.defId === offer.defId && o.hero === offer.hero)) return null;
+    const cost = this.hireCost(offer.hero);
     const p = this.state.players[t.owner];
     const spot = this.freeSpotNear(t)!;
     let h: Hero;
@@ -1002,16 +1040,14 @@ export class Game {
       p.fled.splice(p.fled.indexOf(h), 1);
       h.x = spot.x;
       h.y = spot.y;
-      const tier1 = buildingDef(t.faction, 'dwell1').creature!;
-      h.army = emptyArmy();
-      h.army[0] = { id: tier1, n: 10 };
+      if (!armyCount(h.army)) h.army[0] = this.returningStack(t);
       this.state.heroes.push(h);
     } else {
       h = this.spawnHero(offer.defId, p.id, spot.x, spot.y);
     }
     h.owner = p.id;
     h.move = maxMove(h);
-    p.res.gold -= HERO_COST;
+    p.res.gold -= cost;
     this.reveal(p.id, spot.x, spot.y, VISION);
     if (spot.x === t.x && spot.y === t.y) this.learnSpells(h, t);
     return h;
@@ -1096,14 +1132,14 @@ export class Game {
       s.current = p.id;
       await this.hooks.enemyTurn?.(p);
       await aiTurn(this, p);
-      this.checkEnd();
+      await this.checkEnd();
     }
     s.current = 0;
-    if (s.winner === null) this.newDay();
+    if (s.winner === null) await this.newDay();
     this.hooks.changed?.();
   }
 
-  private newDay() {
+  private async newDay() {
     const s = this.state;
     s.day++;
     const newWeek = (s.day - 1) % 7 === 0;
@@ -1127,24 +1163,29 @@ export class Game {
       for (const o of s.objects) if (o.type === 'monster') o.count = Math.ceil(o.count! * 1.1);
       for (const o of s.objects) if (o.type === 'habitat') o.count! += habitatGrowth(o.creature!);
     }
-    this.checkEnd();
+    await this.checkEnd();
   }
 
-  checkEnd() {
+  async checkEnd() {
     const s = this.state;
     if (s.winner !== null) return;
+    const defeated: Player[] = [];
     for (const p of s.players) {
       if (!p.alive) continue;
       const towns = this.townsOf(p.id).length,
         heroes = this.heroesOf(p.id).length;
       if (towns === 0 && (heroes === 0 || p.noTownDays >= 7)) {
         p.alive = false;
+        defeated.push(p);
         s.heroes = s.heroes.filter((h) => h.owner !== p.id);
       }
     }
     const alive = s.players.filter((p) => p.alive);
     if (!this.human.alive) s.winner = alive.length ? alive[0].id : 1;
     else if (alive.length === 1) s.winner = 0;
+    for (const player of defeated) {
+      await this.hooks.message?.('Kingdom news', `The ${playerColorName(player)} player is defeated.`);
+    }
     if (s.winner !== null) this.hooks.gameOver?.(s.winner);
   }
 }

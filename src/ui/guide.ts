@@ -1,4 +1,5 @@
 import { BOAT_COST } from '../game/rules';
+import { ABILITY_TEXT } from '../data/creatures';
 import { buildingIcon, mineIcon, spellIcon, upgradeIcon } from './illustrations';
 import { dialog, h } from './dialog';
 import './guide.css';
@@ -20,7 +21,7 @@ const pages = {
     [
       upgradeIcon('wisdom'),
       'Inspect',
-      'Right-click a stack, site or upgrade for details. Use Shift + F10 on a focused icon.',
+      'Right-click an enemy hero to scout their army. Inspect stacks, sites and upgrades with right-click or Shift + F10.',
     ],
     [
       upgradeIcon('luck'),
@@ -41,7 +42,7 @@ const pages = {
     [
       buildingIcon('haven', 'dwell1'),
       'Recruit',
-      'Visit a dwelling with a hero in town or at its gate. New recruits arrive weekly.',
+      'Open a dwelling to recruit. Without a hero in town, troops join the garrison. Stock grows weekly.',
     ],
     [buildingIcon('haven', 'tavern'), 'Hire', 'Leave the gate open to welcome a hero from the tavern.'],
     [buildingIcon('haven','dwell2Plus'), 'Upgrade', 'Improve a dwelling, then use the gold chevrons on a town stack to pay the difference and upgrade troops.'],
@@ -75,6 +76,9 @@ const pages = {
       'Beyond six tiles ranged damage is halved unless the shooter has True aim.',
     ],
     [spellIcon('book'), 'Cast', 'On your hero’s turn, choose a spell and its target. Escape cancels aiming.', 'S'],
+    [spellIcon('resurrect'), 'Seraph', ABILITY_TEXT.divineGrace, 'H'],
+    [buildingIcon('haven', 'tavern'), 'Flee', 'Lose all troops. Rehire your hero with all skills at any friendly tavern.'],
+    [mineIcon('gold'), 'Surrender', 'Pay half the surviving army’s gold cost. Return with those troops for free at any friendly tavern. Refuse an enemy offer to keep fighting.'],
     [
       upgradeIcon('defense'),
       'Wait or defend',

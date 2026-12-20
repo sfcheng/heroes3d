@@ -123,11 +123,13 @@ export async function aiTurn(g: Game, p: Player): Promise<void> {
   // Replace a lost hero, or field a second one once the economy allows it.
   const count = g.heroesOf(p.id).length;
   const wantHero = count === 0 || (count < 2 && s.day > 10 && p.res.gold > HERO_COST + 4000);
-  if (wantHero) {
+  const returning = p.fled.find(h => g.hireCost(h) === 0);
+  if (wantHero || returning) {
     for (const t of g.townsOf(p.id)) {
       const offers = g.tavernOffers(t);
-      if (offers.length && !g.hireError(t)) {
-        const hero = g.hire(t, offers[0].hero ? offers[0] : pick(s.rng, offers));
+      const priority = returning ?? offers[0]?.hero;
+      if (offers.length && !g.hireError(t, priority)) {
+        const hero = g.hire(t, priority ? { hero: priority, defId: priority.defId } : pick(s.rng, offers));
         if (hero && hero.x === t.x && hero.y === t.y) reinforce(g, t);
         break;
       }

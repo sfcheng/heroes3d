@@ -87,7 +87,7 @@ export interface Player {
   res: Resources;
   alive: boolean;
   explored: number[];
-  /** Heroes that retreated from battle and can be rehired. */
+  /** Awaiting tavern return. Fled heroes have no army, surrendered heroes keep their survivors. */
   fled: Hero[];
   noTownDays: number;
   incomeMult: number;
@@ -197,4 +197,7 @@ export interface GameState {
 }
 
 export const PLAYER_COLORS = [0x2f6fe0, 0xd03030, 0x209c57, 0xb34ed9];
+const PLAYER_COLOR_NAMES = ['Blue', 'Red', 'Green', 'Purple'];
+export const playerColorName = (player: Player) =>
+  PLAYER_COLOR_NAMES[PLAYER_COLORS.indexOf(player.color)] ?? PLAYER_COLOR_NAMES[player.id];
 export const NEUTRAL_COLOR = 0x9a9a9a;

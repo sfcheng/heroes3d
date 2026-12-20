@@ -22,13 +22,14 @@ import {
   type CUnit,
   type Hit,
 } from '../game/combat';
-import { aiAct } from '../game/combatAI';
+import { aiAct, withdrawal } from '../game/combatAI';
+import { confirmWithdrawal, surrenderOffer, withdrawalSummary } from '../ui/withdrawal';
 import { earnedXp, heroStat, maxMana } from '../game/rules';
 import { NEUTRAL_COLOR, PLAYER_COLORS, T_DIRT, T_ROAD, T_SAND } from '../game/types';
 import { isSfx, sfx, type Sfx } from '../ui/audio';
 import { attacks, meleeCursor, spellCursor, type CombatCursor } from '../ui/combatCursors';
 import { contactSound, strikeSound, type StrikeSound } from '../ui/strikeSounds';
-import { dialog, h, hex, uiRoot } from '../ui/dom';
+import { bindDetails, dialog, h, hex, inspectCreature, uiRoot } from '../ui/dom';
 import { disposeSprite, floatText, OrbitCam, textSprite, type Engine, type View } from './engine';
 import { siegeCart, moatBanks, siegeSection, BAKED_MATERIAL, heroSpec, mat, Rig, rockGeometry, treeGeometry } from './models';
 import { groundMaterial, repeatUVs } from './textures';
@@ -315,15 +316,27 @@ export class CombatScreen implements View {
     }
     mk('spell', spellIcon('book') + 'Spells', 'Open the spellbook (S)', () => this.showBook());
     this.btns.spell.classList.add('book-link');
+    mk('grace', spellIcon('resurrect') + 'Heal <span></span><kbd>H</kbd>', ABILITY_TEXT.divineGrace, () => this.chooseGrace());
+    this.btns.grace.classList.add('book-link', 'primary');
+    this.btns.grace.setAttribute('aria-keyshortcuts', 'H');
+    this.btns.grace.setAttribute('aria-haspopup', 'dialog');
+    bindDetails(this.btns.grace, () => inspectCreature('seraph'));
     mk('auto', 'Auto', 'Let the computer fight for you (A)', () => this.toggleAuto());
     this.btns.auto.setAttribute('aria-pressed','false');
     for (const [name,key] of [['spell','S'],['auto','A']]) {
       this.btns[name].setAttribute('aria-keyshortcuts',key);
       this.btns[name].append(h('kbd','',key));
     }
-    mk('flee', 'Retreat', 'Flee the battle. The army is lost, the hero can be rehired.', () => this.doFlee());
+    mk('flee', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3 1 12l9 9v-6h9v-6h-9zM20 3h3v18h-3z"/></svg>Flee',
+      'Lose all troops and rehire the hero at a friendly tavern.', () => this.leaveBattle('flee'));
+    mk('surrender', '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 2h2v20H3zm3 2c6-5 10 4 16-1v11c-6 5-10-4-16 1z"/></svg>Surrender',
+      'Pay gold to keep surviving troops.', () => this.leaveBattle('surrender'));
+    for (const b of [this.btns.flee, this.btns.surrender]) {
+      b.classList.add('withdraw-command');
+      b.setAttribute('aria-haspopup', 'dialog');
+      b.hidden = !this.c.heroes[humanSide];
+    }
     mk('speed', 'Speed x1', 'Change animation speed', () => this.cycleSpeed());
-    if (!this.c.heroes[humanSide]) this.btns.flee.disabled = true;
     bottom.append(this.logEl, this.barEl, buttons);
     this.infoEl = h('div', 'combat-info');
     this.el.append(top, this.infoEl, bottom);
@@ -443,6 +456,7 @@ export class CombatScreen implements View {
     const prev = this.engine.view;
     this.engine.setView(this);
     const c = this.c;
+    let refused = false;
     while (!c.over) {
       const pre: CEvent[] = [];
       const actor = c.next(pre);
@@ -455,6 +469,12 @@ export class CombatScreen implements View {
       if (side === this.humanSide && !this.auto) ev = await this.playerTurn(actor);
       else {
         await this.engine.wait(0.3);
+        const choice = side !== this.humanSide && !refused && withdrawal(c, side);
+        if (choice === 'flee' && c.flee(side)) break;
+        if (choice === 'offer') {
+          if (await surrenderOffer(c, side) && c.surrender(side)) break;
+          refused = true;
+        }
         ev = aiAct(c, actor);
       }
       this.clearTiles();
@@ -515,26 +535,52 @@ export class CombatScreen implements View {
     if (this.auto && this.pending) this.commit(aiAct(this.c, this.pending.actor));
   }
 
-  private async doFlee() {
-    if (!this.pending || !this.c.heroes[this.humanSide]) return;
-    const ok = await dialog<boolean>({
-      title: 'Retreat?',
-      escape: false,
-      body: 'Your hero will escape, but the whole army will be lost.',
-      buttons: [
-        { label: 'Retreat', value: true },
-        { label: 'Keep fighting', value: false, primary: true },
-      ],
-    });
-    if (!ok || !this.pending) return;
-    this.c.flee(this.humanSide);
-    this.commit([]);
+  private async leaveBattle(action: 'flee' | 'surrender') {
+    if (this.pending && await confirmWithdrawal(this.c, this.humanSide, action)) this.commit([]);
   }
 
   private cycleSpeed() {
     this.engine.speed = this.engine.speed >= 4 ? 1 : this.engine.speed * 2;
     battleSpeed.set(this.engine.speed === 4 ? '4' : this.engine.speed === 2 ? '2' : '1');
     this.btns.speed.textContent = `Speed x${this.engine.speed}`;
+  }
+
+  private async chooseGrace() {
+    const turn = this.pending;
+    if (turn?.actor.kind !== 'unit') return;
+    const caster = turn.actor.unit;
+    const power = this.c.gracePower(caster);
+    if (!power) return;
+    const body = h('div', 'grace-list');
+    const header = h('div', 'grace-power', spellIcon('resurrect') +
+      `<b>${caster.count} ${unitName(caster)} · ${power} HP</b><small>Once per battle</small>`);
+    const info = h('button', 'grace-info', 'ⓘ');
+    info.setAttribute('aria-label', 'Inspect Divine Grace');
+    info.onclick = () => inspectCreature(caster.def.id);
+    header.append(info);
+    body.append(header);
+    const chosen = await dialog<CUnit | null>({
+      title: 'Divine Grace',
+      body,
+      escape: null,
+      buttons: [{ label: 'Cancel', value: null }],
+      onOpen: (finish) => {
+        for (const t of this.c.units) {
+          const heal = this.c.gracePreview(caster, t);
+          if (!heal) continue;
+          const row = h('button', 'btn grace-target',
+            `<img src="${creaturePortrait(t.def.id)}" alt="">
+             <span>${t.def.name}<small>${t.dead ? 'Fallen' : t.count} → ${heal.left}</small></span>
+             <strong>+${heal.amount} HP${heal.raised ? `<small>+${heal.raised} raised</small>` : ''}</strong>`);
+          row.onclick = () => finish(t);
+          bindDetails(row, () => inspectCreature(t.def.id));
+          body.append(row);
+        }
+      },
+    });
+    if (!chosen || turn !== this.pending) return;
+    const events = this.c.divineGrace(caster, chosen);
+    if (events.length) this.commit(events);
   }
 
   private showBook() {
@@ -560,6 +606,7 @@ export class CombatScreen implements View {
       const wait = key === 'w' || (key !== 'd' && e.code === 'KeyW');
       this.btns[wait ? 'wait' : 'defend'].click();
     } else if (e.code === 'KeyS' || e.code === 'KeyC') this.showBook();
+    else if (e.code === 'KeyH') this.btns.grace.click();
     else if (e.code === 'KeyA') this.toggleAuto();
     else if (e.code === 'Escape') {
       this.spell = null;
@@ -975,7 +1022,19 @@ export class CombatScreen implements View {
     this.btns.wait.disabled = !mine || !c.canWait(p!.actor);
     this.btns.defend.disabled = !mine || p!.actor.kind !== 'unit';
     this.btns.spell.disabled = !mine || p!.actor.kind !== 'hero';
+    const seraph = p?.actor.kind === 'unit' && p.actor.unit.def.abilities.includes('divineGrace') ? p.actor.unit : null;
+    this.btns.spell.hidden = !!seraph;
+    this.btns.grace.hidden = !seraph;
+    this.btns.grace.disabled = !seraph || !c.units.some((u) => c.gracePreview(seraph, u));
+    if (seraph) {
+      const power = c.gracePower(seraph);
+      this.btns.grace.querySelector('span')!.textContent = power ? '1/1' : '0/1';
+      this.btns.grace.title = !power ? 'Divine Grace · Used' : this.btns.grace.disabled
+        ? 'No wounded allies' : `Divine Grace · ${power} HP · Once per battle`;
+    }
     this.btns.flee.disabled = !mine || !c.heroes[this.humanSide];
+    this.btns.surrender.disabled = this.btns.flee.disabled;
+    this.btns.surrender.title = `Keep survivors · ${c.surrenderCost(this.humanSide).toLocaleString('en-US')} gold`;
 
     const a = this.current;
     this.marker.visible = !!a && !c.over;
@@ -1082,9 +1141,10 @@ export class CombatScreen implements View {
           break;
         }
         case 'heal': {
+          if (e.from !== undefined) await this.animGrace(e.from, e.uid, e.raised === e.left);
           const uv = this.units.get(e.uid);
           if (uv) {
-            this.float(uv, `+${e.amount}`, '#7dff9a');
+            this.float(uv, `+${e.amount} HP${e.raised ? ` · +${e.raised} raised` : ''}`, '#7dff9a');
             this.setLabel(uv, e.left);
           }
           await this.engine.wait(0.35);
@@ -1109,6 +1169,31 @@ export class CombatScreen implements View {
 
   private float(uv: UnitView, text: string, color: string) {
     floatText(this.engine, this.scene, text, uv.holder.position.clone().setY(uv.rig.height + 0.35), color, 0.5);
+  }
+
+  /** Keep both numbers together and legible at every camera zoom, even after the stack falls. */
+  private floatHit(uv: UnitView, hit: Hit, lucky: boolean) {
+    const label = h('div', lucky ? 'combat-hit lucky' : 'combat-hit', `${lucky ? 'Lucky! ' : ''}−${hit.dmg}`);
+    // The battle history already announces this hit to screen readers.
+    label.setAttribute('aria-hidden', 'true');
+    if (hit.killed > 0) {
+      label.append(h('span', 'hit-loss', `<svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd">
+        <path d="M12 1C5.9 1 2 5.1 2 11c0 4.1 1.9 6.2 5 7v4h2.5v-3h1.6v3h1.8v-3h1.6v3H17v-4c3.1-.8 5-2.9 5-7C22 5.1 18.1 1 12 1Z
+          M5 10a3 3 0 1 0 6 0 3 3 0 1 0-6 0M13 10a3 3 0 1 0 6 0 3 3 0 1 0-6 0M12 13l-2 4h4Z"/>
+      </svg>−${hit.killed}`));
+    }
+    const anchor = uv.holder.position.clone().setY(uv.rig.height * uv.rig.root.scale.y);
+    const screen = new THREE.Vector3();
+    this.el.append(label);
+    const rise = (k: number) => {
+      screen.copy(anchor).project(this.camera);
+      const x = (1 + screen.x) * window.innerWidth / 2;
+      const y = (1 - screen.y) * window.innerHeight / 2 - 4 - 64 * k;
+      label.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
+      label.style.opacity = String(Math.min(1, (1 - k) * 3));
+    };
+    rise(0);
+    this.engine.tween(1.4 * Math.sqrt(this.engine.speed), rise).then(() => label.remove());
   }
 
   private async animMove(uid: number, path: { x: number; y: number }[], fly: boolean) {
@@ -1153,7 +1238,7 @@ export class CombatScreen implements View {
         this.sound(layer, at, gain * (armor ? 0.7 : 0.54), { delay: 0.009 + Math.random() * 0.012 });
       }
     }
-    this.float(uv, `${lucky ? 'Lucky! ' : ''}-${hit.dmg}`, lucky ? '#ffd040' : '#ff6a5a');
+    this.floatHit(uv, hit, lucky);
     this.setLabel(uv, hit.left);
     if (hit.dead) uv.fall = { time: 0, contact: motion.contact, fade: motion.duration };
     await this.engine.wait(hit.dead ? 0.46 : 0.32);
@@ -1253,6 +1338,30 @@ export class CombatScreen implements View {
     return joint.localToWorld(new THREE.Vector3(0, -0.374, 0.07));
   }
 
+  private async animGrace(from: number, uid: number, fallen: boolean) {
+    const caster = this.units.get(from)!;
+    const target = this.units.get(uid)!;
+    const at = this.stackPos(target.u).setY(0.65);
+    const rig = caster.rig;
+    if (caster !== target) {
+      const delta = at.clone().sub(caster.holder.position);
+      rig.root.rotation.y = Math.atan2(delta.x, delta.z);
+    }
+    rig.play('cast');
+    this.sound('charge', caster.holder.position);
+    this.fx.charge(() => this.hand(rig, true), SPELLS.resurrect.color, 0.35);
+    await this.engine.wait(0.35);
+    this.sound('resurrect', at);
+    await this.engine.wait(this.fx.spell(this.hand(rig, true), at, SPELLS.resurrect));
+    rig.root.rotation.y = this.facing(caster.u.side);
+    if (fallen) {
+      // Replace the death pose even if the old model is still fading.
+      this.unitGroup.remove(target.holder);
+      target.fall?.materials?.forEach((m) => m.dispose());
+      this.addUnit(target.u);
+    }
+  }
+
   private async animSpell(side: number, s: SpellDef, x: number, y: number, hits: Hit[]) {
     const rig = this.heroRigs[side]!;
     const unit = this.units.get(this.c.unitAt(x,y)?.uid ?? -1);
@@ -1300,13 +1409,14 @@ export class CombatScreen implements View {
         .join('');
     };
     const hero = this.c.heroes[this.humanSide];
+    const summary = withdrawalSummary(this.c.setup, r, this.humanSide);
     const body = `
-      <p>${won ? 'The enemy has been defeated.' : r.fled === this.humanSide ? 'Your hero flees the battlefield.' : 'Your army has been destroyed.'}</p>
+      <p class="withdrawal-result">${summary || (won ? 'The enemy has been defeated.' : 'Your army has been destroyed.')}</p>
       <div class="losses"><b>${names[this.humanSide]} lost</b><div class="army">${list(this.humanSide)}</div></div>
       <div class="losses"><b>${names[1 - this.humanSide]} lost</b><div class="army">${list(1 - this.humanSide)}</div></div>
       ${won && hero ? `<p>${hero.name} gains <b>${earnedXp(hero,r.xp[this.humanSide])}</b> experience.</p>` : ''}`;
     await dialog<void>({
-      title: won ? 'Victory!' : 'Defeat',
+      title: won ? 'Victory!' : r.surrenderGold ? 'Surrender' : r.fled >= 0 ? 'Retreat' : 'Defeat',
       body,
       buttons: [{ label: 'Continue', value: undefined, primary: true }],
     });

@@ -1,0 +1,25 @@
+.withdrawal { display: grid; gap: 10px; text-align: center; }
+.withdrawal-hero {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: linear-gradient(105deg, #493721, #19130e);
+  border: 1px solid #85623a;
+  border-radius: 4px;
+  color: #ffe4ab;
+  font: 17px Georgia, serif;
+}
+.withdrawal-hero img { width: 52px; border: 1px solid #deb86a; border-radius: 3px; }
+.withdrawal-hero b { margin-left: auto; color: #ffda80; font-size: 15px; }
+.withdrawal .army { justify-content: center; flex-wrap: wrap; }
+.withdrawal .slot { width: 46px; height: 46px; }
+.withdrawal .res, .modal-buttons .res, .withdrawal-result .res { vertical-align: middle; margin: 0 3px; }
+.withdrawal-result { text-align: center; color: #ffda80; }
+.combat-buttons .withdraw-command { display: flex; align-items: center; justify-content: center; gap: 5px; }
+.withdraw-command svg { width: 16px; height: 16px; fill: currentColor; }
+@media (min-width: 510px) { .combat-buttons { grid-template-columns: repeat(4, auto); } }
+@media (max-width: 380px) {
+  .withdrawal-hero { flex-wrap: wrap; font-size: 15px; }
+  .withdraw-command svg { display: none; }
+}

@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "smoke": "tsx scripts/recovery.ts && tsx scripts/sites.ts && tsx scripts/promotions.ts && tsx scripts/smoke.ts",
+    "smoke": "tsx scripts/recovery.ts && tsx scripts/withdrawal.ts && tsx scripts/sites.ts && tsx scripts/promotions.ts && tsx scripts/smoke.ts",
     "playtest": "tsx scripts/playtest.ts"
   },
   "dependencies": {

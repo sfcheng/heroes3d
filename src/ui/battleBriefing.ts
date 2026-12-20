@@ -2,7 +2,8 @@ import type { Rng } from '../core/util';
 import { Combat, type BattleSetup, type BattleSide, type BattleResult } from '../game/combat';
 import { T_WATER } from '../game/types';
 import { deploymentBoard } from './deployment';
-import { previewBattle } from '../game/combatAI';
+import { quickBattle } from '../game/combatAI';
+import { confirmWithdrawal, surrenderOffer, withdrawalSummary } from './withdrawal';
 import { armyPower, earnedXp, heroPower } from '../game/rules';
 import { armyRow, dialog, h } from './dom';
 import { sfx } from './audio';
@@ -27,20 +28,36 @@ export async function battleBriefing(setup: BattleSetup, side: number, rng: Rng)
   const opening = new Combat(setup, { ...rng });
   const body = deploymentBoard(opening, side, share);
   const kind = setup.town ? 'Siege' : setup.terrain === T_WATER ? 'Naval battle' : 'Field battle';
-  const quick = await dialog({
-    title: side ? 'Under attack · ' + kind : kind,
-    body,
-    buttons: [
-      { label: 'Fight', value: false, primary: true },
-      { label: 'Quick battle', value: true },
-    ],
-  });
+  type Choice = 'fight' | 'quick' | 'flee' | 'surrender';
+  let choice: Choice;
+  while (true) {
+    choice = await dialog<Choice>({
+      title: side ? 'Under attack · ' + kind : kind,
+      body,
+      buttons: [
+        { label: 'Fight', value: 'fight', primary: true },
+        { label: 'Quick battle', value: 'quick' },
+        ...(ours.hero ? [
+          { label: 'Flee', value: 'flee' as const },
+          { label: 'Surrender', value: 'surrender' as const },
+        ] : []),
+      ],
+    });
+    if (choice === 'fight' || choice === 'quick') break;
+    if (await confirmWithdrawal(opening, side, choice)) return opening.result();
+  }
   setup.deployment = opening.formation(side);
-  if (!quick) return null;
-  const preview = previewBattle(setup, rng);
+  if (choice === 'fight') return null;
+  const preview = await quickBattle(setup, rng, surrenderOffer);
+  if (preview.result.surrenderGold) {
+    sfx('win');
+    return preview.accept();
+  }
   const { losses, winner, xp, fled } = preview.result;
   const won = winner === side;
   const report = h('div', 'brief');
+  const summary = withdrawalSummary(setup, preview.result, side);
+  if (summary) report.append(h('div', 'withdrawal-result', summary));
   report.append(force(ours, true, losses[side]), force(enemy, false, losses[1 - side]));
   if (ours.hero) {
     const mana = ours.hero.mana - preview.mana[side]!;

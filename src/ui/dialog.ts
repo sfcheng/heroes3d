@@ -14,6 +14,7 @@ export interface DialogButton<T> {
   label: string;
   value: T;
   primary?: boolean;
+  disabled?: boolean;
 }
 
 /** Shows a modal dialog and resolves with the value of the button that was pressed. */
@@ -44,9 +45,10 @@ export function dialog<T>(o: {
     let focus: HTMLElement | null = null;
     for (const b of o.buttons) {
       const btn = h('button', 'btn' + (b.primary ? ' primary' : ''), b.label);
+      btn.disabled = !!b.disabled;
       btn.onclick = () => finish(b.value);
       row.append(btn);
-      if (b.primary || !focus) focus = btn;
+      if (!btn.disabled && (b.primary || !focus)) focus = btn;
     }
     box.append(row);
     box.onkeydown = (e) => {
