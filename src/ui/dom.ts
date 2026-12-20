@@ -1,77 +1,15 @@
-import { CREATURES } from '../data/creatures';
+import { ABILITY_TEXT, CREATURES } from '../data/creatures';
+import { upgradeIcon } from './illustrations';
 import { RES_IDS, RES_NAMES, type Army, type Cost, type ResId, type Resources } from '../game/types';
 import { creaturePortrait } from '../render/portraits';
 
-export function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', html = ''): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (html) e.innerHTML = html;
-  return e;
-}
-
-export const uiRoot = () => document.getElementById('ui')!;
-
-let modals = 0;
-export const modalOpen = () => modals > 0;
-
-export interface DialogButton<T> {
-  label: string;
-  value: T;
-  primary?: boolean;
-}
-
-/** Shows a modal dialog and resolves with the value of the button that was pressed. */
-export function dialog<T>(o: { title: string; body: string | HTMLElement; buttons: DialogButton<T>[]; wide?: boolean }): Promise<T> {
-  return new Promise((resolve) => {
-    const back = h('div', 'modal-back');
-    const box = h('div', 'modal' + (o.wide ? ' wide' : ''));
-    box.append(h('div', 'modal-title', o.title));
-    const body = h('div', 'modal-body');
-    if (typeof o.body === 'string') body.innerHTML = o.body;
-    else body.append(o.body);
-    box.append(body);
-    const row = h('div', 'modal-buttons');
-    let focus: HTMLElement | null = null;
-    for (const b of o.buttons) {
-      const btn = h('button', 'btn' + (b.primary ? ' primary' : ''), b.label);
-      btn.onclick = () => {
-        back.remove();
-        modals--;
-        resolve(b.value);
-      };
-      row.append(btn);
-      if (b.primary || !focus) focus = btn;
-    }
-    box.append(row);
-    back.append(box);
-    uiRoot().append(back);
-    modals++;
-    focus?.focus();
-  });
-}
-
-export const message = (title: string, text: string) =>
-  dialog<void>({ title, body: text, buttons: [{ label: 'OK', value: undefined, primary: true }] });
-
-export const confirmDialog = (title: string, text: string, yes = 'Yes', no = 'No') =>
-  dialog<boolean>({ title, body: text, buttons: [{ label: yes, value: true, primary: true }, { label: no, value: false }] });
-
-/** Opens a custom modal; call the returned function to close it. */
-export function openModal(content: HTMLElement, cls = ''): () => void {
-  const back = h('div', 'modal-back ' + cls);
-  back.append(content);
-  uiRoot().append(back);
-  modals++;
-  let open = true;
-  return () => {
-    if (!open) return;
-    open = false;
-    back.remove();
-    modals--;
-  };
-}
+import { dialog, h } from './dialog';
+export { confirmDialog, dialog, h, message, modalOpen, openModal, uiRoot } from './dialog';
 
 export const resIcon = (id: ResId) => `<i class="res res-${id}" title="${RES_NAMES[id]}"></i>`;
+
+// Display tenths without rounding a partial move up to a full tile.
+export const movement = (points: number) => (points > 0 && points < 10 ? '<0.1' : String(Math.floor(points / 10) / 10));
 
 export function costHtml(cost: Cost, have?: Resources, times = 1): string {
   const parts: string[] = [];
@@ -89,13 +27,84 @@ export function creatureTip(id: string): string {
   return `${c.name} (tier ${c.tier})\nAttack ${c.attack}  Defense ${c.defense}\nDamage ${c.minDmg}-${c.maxDmg}  Hit points ${c.hp}\nSpeed ${c.speed}  Initiative ${c.initiative}${c.shots ? `\nShots ${c.shots}` : ''}`;
 }
 
+export function bindDetails(button: HTMLButtonElement, inspect: () => void) {
+  button.setAttribute('aria-keyshortcuts', 'Shift+F10');
+  button.oncontextmenu = (event) => {
+    event.preventDefault();
+    inspect();
+  };
+  button.onkeydown = (event) => {
+    if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+      event.preventDefault();
+      event.stopPropagation();
+      inspect();
+    }
+  };
+}
+
+/** Show base values. Commander bonuses and temporary battle effects are not included. */
+export function inspectCreature(id: string, starting?: string) {
+  const c = CREATURES[id];
+  const stats = [
+    [upgradeIcon('atk') + 'Attack', c.attack],
+    [upgradeIcon('def') + 'Defense', c.defense],
+    ['Damage', c.minDmg === c.maxDmg ? c.minDmg : c.minDmg + '–' + c.maxDmg],
+    ['Health', c.hp],
+    ['Speed', c.speed],
+    ['Initiative', c.initiative],
+  ];
+  const traits = [...new Set(c.abilities.filter((a) => a !== 'shooter').map((a) => ABILITY_TEXT[a] ?? a))];
+  const body = h(
+    'div',
+    'creature-profile',
+    `
+    <header><img alt="" src="${creaturePortrait(id)}">
+      <div><b>Tier ${c.tier}</b> · ${c.shots ? 'Ranged · ' + c.shots + ' shots' : 'Melee'}
+      ${starting ? '<p>Starting army <b>' + starting + '</b></p>' : ''}
+      ${c.growth ? '<p>Base growth <b>+' + c.growth + '</b> / week</p>' : ''}
+      ${costHtml(c.cost)}</div>
+    </header>
+    <dl>${stats.map(([label, value]) => '<div><dt>' + label + '</dt><dd>' + value + '</dd></div>').join('')}</dl>
+    ${traits.map((t) => '<p>✦ ' + t.replace(' - ', ' · ') + '</p>').join('')}`,
+  );
+  return dialog({
+    title: c.name,
+    body,
+    escape: undefined,
+    buttons: [{ label: 'Close', value: undefined, primary: true }],
+  });
+}
+
+export function creatureButton(id: string, starting?: string) {
+  const b = h(
+    'button',
+    'creature-button',
+    `<img alt="" src="${creaturePortrait(id)}">${starting ? '<span>' + starting + '</span>' : ''}`,
+  );
+  const name = CREATURES[id].name;
+  b.type = 'button';
+  b.title = name;
+  b.setAttribute('aria-label', name + (starting ? ' · Starting army ' + starting : ''));
+  b.onclick = () => inspectCreature(id, starting);
+  bindDetails(b, () => inspectCreature(id, starting));
+  return b;
+}
+
 /** A row of seven army slots. `onClick` receives the slot index. */
 export function armyRow(army: Army, onClick?: (i: number, e: MouseEvent) => void, selected = -1): HTMLElement {
   const row = h('div', 'army');
   army.forEach((s, i) => {
-    const slot = h('div', 'slot' + (s ? '' : ' empty') + (i === selected ? ' selected' : '') + (onClick ? ' clickable' : ''));
+    const slot = h(
+      'button',
+      'slot' + (s ? '' : ' empty') + (i === selected ? ' selected' : '') + (onClick || s ? ' clickable' : ''),
+    );
+    slot.type = 'button';
+    slot.disabled = !onClick && !s;
+    slot.setAttribute('aria-label', s ? s.n + ' ' + CREATURES[s.id].plural : 'Empty slot');
     if (s) {
       slot.title = creatureTip(s.id);
+      bindDetails(slot, () => inspectCreature(s.id));
+      if (!onClick) slot.onclick = () => inspectCreature(s.id);
       slot.innerHTML = `<img src="${creaturePortrait(s.id)}" alt=""><span class="count">${s.n}</span>`;
     }
     if (onClick) slot.onclick = (e) => onClick(i, e);

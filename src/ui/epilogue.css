@@ -1,0 +1,61 @@
+.modal-back:has(.epilogue) {background: radial-gradient(#090f14b8,#01050af5);}
+.modal:has(.epilogue) {
+  width: min(700px, 94vw); text-align: center; padding: 0 0 20px;
+  background: linear-gradient(#18282b, #081215 96%); border:1px solid #e4ba71;
+  box-shadow: 0 18px 90px #000, inset 0 0 0 4px #0a1419, inset 0 0 0 5px #d5ab635e;
+}
+.modal:has(.epilogue) > .modal-title {display:none;}
+.epilogue-art {position:relative; overflow:hidden; height: min(35vh, 43vw, 290px);}
+.epilogue-art::before {
+  content:''; position:absolute; width:100%; left:0; top:50%; transform:translateY(-50%); aspect-ratio:2;
+  background:url('../art/epilogue.webp') center top / 100% 200% no-repeat;
+}
+.fallen .epilogue-art::before {background-position:center bottom;}
+.epilogue-caption {
+  position:absolute; inset:0; display:flex; flex-direction:column; justify-content:flex-end;
+  background:linear-gradient(transparent 30%,#08131966 55%,#112023 100%);
+  padding-bottom:10px; text-shadow:0 2px 8px black,0 1px 3px black;
+}
+.epilogue-caption h1 {margin:0; font:clamp(36px,7vh,64px) Georgia,serif; color:#ffe6a3; letter-spacing:.025em;}
+.fallen .epilogue-caption h1 {color:#ffd2aa;}
+.epilogue-caption span {font:italic 16px Georgia,serif; color:#fff1d8;}
+.epilogue-leader {
+  display:flex; align-items:center; gap:14px; margin:10px 5% 0; text-align:left;
+  background:linear-gradient(90deg,#182a31,#192a31aa); border-block:1px solid #947b4c9c; padding:9px 12px;
+}
+.epilogue-leader img {width:50px; aspect-ratio:1; border-radius:3px; border:1px solid var(--gold-dim);}
+.epilogue-leader strong {font:20px Georgia,serif; color:#ffdfa1;}
+.epilogue-leader small {display:block; margin-top:3px; font-size:13px;}
+.epilogue-leader b {color:#ffda84; margin-left:auto; font-weight:500;}
+.campaign-totals {display:grid; grid-template-columns:repeat(4,1fr); row-gap:16px; margin:20px 5%; text-align:center;}
+.campaign-totals div {display:flex; flex-direction:column-reverse; gap:4px;}
+.campaign-totals div:not(:nth-child(4n+1)) {border-left:1px solid #9a81564f;}
+.campaign-totals dt {font-size:13px; color:#d3caba;}
+.kingdom-stats summary {cursor:pointer; margin-top:15px; color:var(--gold);}
+@media(max-height:630px) {
+  .modal:has(.realm) {padding-block:10px;}
+  .modal:has(.realm) .modal-title {font-size:20px; margin-bottom:6px;}
+  .realm h4 {margin:7px 0 4px; font-size:14px;}
+  .realm .realm-row {padding:4px 7px; min-height:44px; font-size:13px;}
+  .realm .realm-row img {width:31px;}
+  .realm .realm-ledger div {padding:3px 0;}
+  .realm .realm-ledger .res {width:22px; height:22px;}
+  .kingdom-stats summary {margin-top:9px;}
+  .realm .campaign-totals {row-gap:8px; margin:10px 1%;}
+  .realm .campaign-totals dd {font-size:18px;}
+  .realm .campaign-totals dt {font-size:12px;}
+  .modal:has(.realm) .modal-buttons {margin-top:10px;}
+}
+.campaign-totals dd {font:24px Georgia,serif; color:#ffe7af; font-variant-numeric:tabular-nums; margin:0;}
+@media(max-width:560px) {
+  .epilogue-leader {flex-wrap:wrap; gap:7px;}
+  .epilogue-leader strong {font-size:16px;}
+  .epilogue-leader small {font-size:11px;}
+  .epilogue-leader b {margin:0 auto; font-size:13px;}
+  .campaign-totals dt {font-size:11px;}
+  .campaign-totals dd {font-size:19px;}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .epilogue-art::before {animation:epilogue-pan 14s ease-out both;}
+  @keyframes epilogue-pan {from {transform:translateY(-50%) scale(1.075);}}
+}

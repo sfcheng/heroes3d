@@ -4,7 +4,20 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 
+const surroundings = {
+  shoreline: [12, 'Tranquil lakeshore, lapping water washing gently against smooth pebbles, intermittent little splashes and quiet breeze, soft close natural recording.'],
+  rigging: [12, 'On deck of a wooden sailboat at sea, sail cloth billows softly, ropes strain and wooden timbers creak, waves gently slosh along the hull. Calm ocean wind, subtle, no birds.'],
+  excavation: [10, 'Distant working mine entrance, muted uneven pickaxe strikes against rock, light falling gravel and a wooden ore cart rolling, underground echoes, quiet outdoor stereo field recording.'],
+  sawmill: [10, 'Distant busy medieval sawmill in a forest, rhythmic hand saw rasp and soft hollow knocking as logs shift, wooden mill wheel slowly creaking. No motors.'],
+  bazaar: [12, 'Lively open air medieval marketplace from across the lane, warm soft indistinct crowd babble, canvas awnings flutter, coins clink, occasional light cart rattle, no distinct foreground speaker.'],
+};
 const cues = {
+  ...surroundings,
+  dimension: [1.7, 'Magical gateway folding space, airy inward whoosh, a soft resonant crystalline chime dissolves into a reverse shimmering echo.'],
+  gallop: [5.4, 'Seamless close-up field recording of ONE running horse galloping steadily on firm packed dirt. Fast rolling four-beat hoofbeat clusters with a brief airborne pause each stride. Weighty low thuds, distinct sharp hollow horseshoe clops, subtle saddle leather creaking. Constant speed and distance, dry realistic foley. No neighing or music.'],
+  treasure: [1.35, 'Unlocking a heavy wooden treasure chest. A crisp brass latch snaps open, short creaking oak lid and a satisfying tumble of bright gold coins jingling to a stop. Intimate detailed cinematic foley.'],
+  experience: [0.85, 'Small magical reward. A quick rising glissando of three delicate plucked glass harp notes in D major, tiny sparkling crystalline decay. Soft, warm, clean game interface sound.'],
+  levelUp: [2.45, 'Hero level gained, majestic short medieval orchestral stinger in D major. Fast ascending harp flourish into a warm soaring French horn chord with a single deep timpani accent and a sparkling bell resolving softly. Bright, noble, celebratory, no vocals.'],
   shoot: [0.6, 'Crisp archery bowstring snap into a swift whistling arrow flyby, taut wood, clean close transient.'],
   hit: [0.5, 'Single heavy medieval armor impact. Deep solid thump with a bright short steel clank.'],
   swing: [0.5, 'Fast airy sword slash, sharp metallic swish cuts through air.'],
@@ -94,6 +107,8 @@ const cues = {
   resurrect: [1.4, 'Radiant rebirth magic. Sudden rush of large feathered wings unfurling, ethereal rising harp chord.'],
   click: [0.5, 'One very short quiet polished wood and brass button click. Tactile, crisp, dry, minimal.'],
   step: [0.5, 'One isolated solid horse hoof clop on packed earth, leathery and earthy, dry close foley.'],
+  sailing: [5.5, 'Seamless nautical travel loop from aboard a fast medieval sailing boat. Continuous foaming bow wave rushing and splashing past the wooden hull, gentle timber creaking and soft taut canvas sail flutters in the breeze. Close realistic water foley, no engines, birds or music.'],
+  moor: [1.25, 'A little wooden sailing boat nudges a timber dock with a hollow soft knock, rope creak, then a short splash of water lapping against the hull. Natural close foley, no engines or music.'],
   pickup: [0.7, 'Several real gold coins clink rapidly into a leather pouch, bright satisfying metallic jingle.'],
   turn: [0.8, 'A new dawn signaled by two delicate resonant bronze handbell notes.'],
   build: [0.9, 'Two quick wooden mallet knocks, clink of construction tools and timber settling.'],
@@ -112,14 +127,16 @@ const key = (process.env.ELEVENLABS_API_KEY ?? process.env.ElevenLabs_API_KEY)?.
 if (!key) throw Error('Set ELEVENLABS_API_KEY in the shell environment.');
 await mkdir(root, { recursive: true });
 for (const [id, [duration, description]] of pending) {
+  const ambient = Object.hasOwn(surroundings,id);
   const res = await fetch('https://api.elevenlabs.io/v1/sound-generation?output_format=mp3_44100_128', {
     method: 'POST',
     redirect: 'error',
     headers: { 'xi-api-key': key, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
     body: JSON.stringify({
-      text:
-        description + ' Single isolated fantasy game sound effect. Immediate onset, no dialogue, no background ambience.',
+      text: description + (ambient ? ' Seamless natural environment loop. No music or intelligible words.'
+        : ' Single isolated fantasy game sound effect. Immediate onset, no dialogue, no background ambience.'),
       duration_seconds: duration,
+      ...(ambient || id === 'gallop' || id === 'sailing' ? { loop: true } : {}),
       prompt_influence: 0.45,
     }),
     signal: AbortSignal.timeout(75000),

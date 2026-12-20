@@ -1,6 +1,8 @@
 # Spell and building artwork
 
-The built-in imagegen tool produced the three original sheets below. The game uses local WebP versions. Artwork order is fixed in `src/ui/illustrations.ts`. Each faction uses the first 19 cells of its sheet. The final fountain cell is unused.
+The built-in imagegen tool produced the three original sheets below. The game uses local WebP versions. Artwork order is fixed in `src/ui/illustrations.ts`. Haven and Inferno each use the first 19 cells of their own sheet. The final fountain cell is unused.
+
+The 6 × 6 ImageGen sheet `src/art/faction-buildings.webp` depicts Sylvan, Necropolis and Academy in that order. Each faction occupies two rows. The first shows four hall upgrades, the tavern and the market. The second shows the three fortifications and three guild levels. Dwellings use the separate faction portrait sheets documented in `README.md`.
 
 `src/art/resources.webp` is a separate strip rendered from the seven game models in `src/render/models.ts` in resource order, from gold to gems.
 

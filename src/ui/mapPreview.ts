@@ -1,6 +1,7 @@
 import { generateMap, type Scenario } from '../game/mapgen';
 import { D_TREE, PLAYER_COLORS, T_DIRT, T_MOUNTAIN, T_ROAD, T_SAND, T_WATER } from '../game/types';
 import { h, hex } from './dom';
+import { T_PORT, T_STAIRS, terrainInk } from '../game/types';
 
 const previews = new Map<string, HTMLCanvasElement>();
 
@@ -9,7 +10,8 @@ export function mapPreview(scenario: Scenario) {
   const existing = previews.get(scenario.id);
   if (existing) return existing;
   const { map, towns } = generateMap({ s: scenario.seed }, 1, scenario);
-  const { terrain, decor, tileH, w } = map;
+  const { decor, tileH, w } = map;
+  const terrain = map.terrain.slice(0,w*w);
   const scale = 6;
   const canvas = h('canvas');
   canvas.width = canvas.height = w * scale;
@@ -37,7 +39,7 @@ export function mapPreview(scenario: Scenario) {
     const x = i % w, y = Math.floor(i / w);
     const shade = Math.floor(12 * (tileH[i] - 0.2) + 3 * Math.sin(i * 32));
     c.fillStyle = t === T_MOUNTAIN ? '#847966' : t === T_SAND ? '#daba76'
-      : t === T_DIRT ? '#a28a54' : decor[i] === D_TREE ? '#386446' : 'hsl(82,35%,' + (42 + shade) + '%)';
+      : t >= 6 ? terrainInk[t] : t === T_DIRT ? '#a28a54' : decor[i] === D_TREE ? '#386446' : 'hsl(82,35%,' + (42 + shade) + '%)';
     c.fillRect(x, y, 1.06, 1.06);
   }
 
@@ -70,6 +72,11 @@ export function mapPreview(scenario: Scenario) {
       c.fill();
     });
   }
+  terrain.forEach((t,i) => {
+    if (t!==T_PORT && t!==T_STAIRS) return;
+    c.fillStyle = terrainInk[t];
+    c.fillRect(i%w-1,Math.floor(i/w)-1,3,3);
+  });
   towns.forEach(({ x, y }, i) => {
     c.save();
     c.translate(x + 0.5, y - 0.5);

@@ -1,42 +1,52 @@
 import type { BattleResult, BattleSetup } from './game/combat';
 import { Game, type NewGameOpts } from './game/game';
 import type { PathStep } from './game/path';
-import { dateOf } from './game/rules';
-import type { GameState, Hero, Town } from './game/types';
+import { BOAT_COST, canAfford, dateOf } from './game/rules';
+import type { Hero, Town } from './game/types';
+import { levelAt, pairedY, T_STAIRS, T_WATER, T_PORT } from './game/types';
+import { decodeSave, encodeSave, latestSave, writeAutosave, type Destination } from './game/saves';
 import { AdventureView } from './render/adventureView';
 import { CombatScreen } from './render/combatScreen';
 import { Engine } from './render/engine';
-import { sfx } from './ui/audio';
-import { message, modalOpen } from './ui/dom';
+import { finishStride, prepareSounds, setAmbience, stopTravel, travelSound, sfx } from './ui/audio';
+import { surroundings } from './game/soundscape';
+import { visitSite } from './ui/adventureSites';
+import { costHtml, dialog, message, modalOpen } from './ui/dom';
 import { chestDialog, openHeroScreen } from './ui/heroScreen';
+import { showArtifact } from './ui/artifacts';
+import { mapAction, mapCursors } from './ui/adventureCursors';
+import boatIcon from './art/boat.webp';
 import { levelUpDialog } from './ui/levelUp';
-import { describeTile, Hud } from './ui/hud';
-import { showGameMenu, showMainMenu } from './ui/menu';
+import { Hud } from './ui/hud';
+import { showMainMenu } from './ui/title';
+import { showGameMenu } from './ui/menu';
+import { showControls } from './ui/guide';
 import { openTownScreen } from './ui/townScreen';
 import { openSpellbook } from './ui/spellbook';
 import { exchangeDialog } from './ui/exchange';
-
-const SAVE_KEY = 'hero3d-save-v1';
+import { battleBriefing } from './ui/battleBriefing';
+import { kingdom, weekReport } from './ui/kingdom';
+import { epilogue } from './ui/epilogue';
+import { battleSpeed, rivalMovement } from './core/preferences';
 
 /** Glues the game rules to the 3D views and the interface. */
 export class App {
   engine: Engine;
   game!: Game;
-  adv!: AdventureView;
+  private mapView?: AdventureView;
+  get adv() { return this.mapView!; }
   hud: Hud;
   /** True while a move, a battle or the enemy turn is being played out. */
   busy = false;
   private inTown = false;
   private sel: number | null = null;
   private planned: PathStep[] | null = null;
-  private dests = new Map<number, { x: number; y: number; friendId?: number }>();
-  private combatSpeed = 1;
+  private dests = new Map<number, Destination>();
 
   constructor(canvas: HTMLCanvasElement) {
     this.engine = new Engine(canvas);
     this.engine.inputEnabled = () => !modalOpen() && !this.inTown;
     this.hud = new Hud(this);
-    showMainMenu(this);
   }
 
   // ---------- game lifecycle ----------
@@ -44,77 +54,158 @@ export class App {
   newGame(o: NewGameOpts) {
     this.start(Game.create(o));
     this.hud.log(this.game.state.map.name ?? 'Your quest begins.');
+    if (this.game.state.map.levels) this.hud.log('⚓ Build at a harbor · Land on clear shores');
+    if (this.game.state.map.levels === 2) this.hud.log('Violet arches lead underground. U switches the view.');
   }
 
-  hasSave() {
-    return !!localStorage.getItem(SAVE_KEY);
-  }
-
-  loadGame(): boolean {
+  loadGame(raw?: string): boolean {
     try {
-      const state = JSON.parse(localStorage.getItem(SAVE_KEY)!) as GameState;
-      if (!state || state.version !== 1) return false;
-      this.start(new Game(state));
-      this.hud.log('Game loaded.');
+      const saved = raw === undefined ? latestSave(localStorage) : decodeSave(raw);
+      if (!saved) return false;
+      this.start(new Game(saved.state), saved.selected, saved.destinations);
+      this.hud.log('recovered' in saved && saved.recovered ? 'Recovered an earlier autosave.' : 'Game loaded.');
       return true;
     } catch {
       return false;
     }
   }
 
-  save() {
+  snapshot() {
+    return encodeSave(this.game.state, this.sel, this.dests);
+  }
+
+  save(): boolean {
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(this.game.state));
+      writeAutosave(localStorage, this.snapshot());
+      return true;
     } catch {
-      this.hud.log('Could not save the game.');
+      this.hud.log('Autosave failed. Download a file from Save game.');
+      return false;
     }
   }
 
   quitToTitle() {
+    setAmbience();
+    stopTravel();
     this.busy = true; // ignore game input until a new game starts
+    this.engine.canvas.style.cursor = 'default';
     this.hud.show(false);
     this.engine.setView(null);
+    this.mapView?.dispose();
+    this.mapView = undefined;
+    this.engine.renderer.renderLists.dispose();
     this.engine.renderer.clear();
-    showMainMenu(this);
+    showMainMenu(async()=>this);
   }
 
-  private start(game: Game) {
+  private start(game: Game, selected: number | null = null, destinations = new Map<number, Destination>()) {
+    prepareSounds(game.state.map.levels ? 'voyage' : 'land');
+    const view = new AdventureView(this.engine, game);
+    this.mapView?.dispose();
     this.game = game;
     this.hud.resetCampaign();
-    this.adv = new AdventureView(this.engine, game);
-    this.adv.onTileClick = (x, y) => this.tileClick(x, y);
-    this.adv.onTileHover = (x, y, e) =>
-      this.hud.tooltip(x < 0 || this.busy || this.inTown ? null : describeTile(this, x, y), e.clientX, e.clientY);
+    this.mapView = view;
+    this.adv.onTileClick = (x, y, e) => {
+      if (this.busy || this.inTown) return;
+      if (e.button === 2) this.hud.inspect(x, y);
+      else this.tileClick(x, y);
+    };
+    this.adv.onTileHover = (x, y) => {
+      const active = x >= 0 && !this.busy && !this.inTown;
+      const action = active ? mapAction(game, x, y) : 'none';
+      this.engine.canvas.style.cursor = mapCursors[action].css;
+    };
     this.adv.onKeyDown = (e) => this.key(e);
     this.sel = null;
     this.planned = null;
-    this.dests.clear();
+    this.dests = destinations;
     this.busy = false;
     this.inTown = false;
 
     game.hooks = {
-      heroStep: (h, fx, fy, tx, ty) => {
-        if (h.owner === 0) sfx('step');
-        return this.adv.animateStep(h, fx, fy, tx, ty);
+      visitSite: (hero,site) => visitSite(this,hero,site),
+      heroStep: async (h, fx, fy, tx, ty, door) => {
+        if (door) {
+          if (h.owner===0) {
+            stopTravel();
+            sfx('dimension', { pitch: 0.78, pan: -0.36, endPan: 0.36, travel: .55 });
+            this.hud.log('Dimension Door');
+          }
+          await this.adv.crossDoor(h,tx,ty);
+          this.listen();
+          return;
+        }
+        if (h.owner !== 0) {
+          const pace = rivalMovement.get();
+          return this.adv.animateStep(h, fx, fy, tx, ty, pace === 'Instant' ? 0 : pace === 'Fast' ? 0.4 : 1);
+        }
+        const map = game.state.map;
+        const terrain=map.terrain[ty*map.w+tx];
+        this.listen();
+        if (levelAt(map,fy)!==levelAt(map,ty)) {
+          sfx('haste');
+          this.hud.log(ty>=map.w ? 'Underground' : 'Surface');
+        } else if (terrain===T_WATER) {
+          travelSound(terrain);
+          if(map.terrain[fy*map.w+fx]!==T_WATER) this.hud.log('⚓ Under sail · Land on a clear shore');
+        } else if (map.terrain[fy*map.w+fx]===T_WATER) {
+          stopTravel();
+          sfx('moor');
+          this.hud.log('⚓ Boat moored');
+        } else if (terrain===T_PORT) {
+          stopTravel();
+          this.hud.log(game.boatAtDock(tx,ty) ? '⚓ Boat ready' : '⚓ Harbor');
+        } else travelSound(terrain);
+        try {
+          await this.adv.animateStep(h, fx, fy, tx, ty);
+        } finally {
+          finishStride();
+        }
       },
       battle: (setup) => this.runBattle(setup),
+      confirmBoat: async hero => {
+        const res = game.state.players[hero.owner].res;
+        const ready = canAfford(res, BOAT_COST);
+        const build = await dialog<boolean>({
+          title: 'Build a boat',
+          body: `<div class="boat-order"><img src="${boatIcon}" alt="">
+            <div>${costHtml(BOAT_COST, res)}</div>
+            ${ready ? '' : '<small class="err">Not enough resources</small>'}</div>`,
+          buttons: ready ? [{label:'Cancel',value:false}, {label:'Build',value:true,primary:true}]
+            : [{label:'Close',value:false,primary:true}],
+          escape: false,
+        });
+        if (build) sfx('build');
+        return build;
+      },
       chest: (hero, gold, xp) => chestDialog(hero, gold, xp),
+      artifactFound: (hero, id) => showArtifact(id, hero.name),
       levelUp: (hero, lu) => levelUpDialog(hero, lu),
       message: (title, text) => message(title, text),
-      toast: (text, x, y) => {
-        sfx('pickup');
+      toast: (text, x, y, cue = 'pickup') => {
+        if (cue === 'levelUp') {
+          sfx('experience', { gain: 0.76 });
+          sfx('levelUp', { delay: 0.32 });
+        } else sfx(cue);
         this.hud.log(text);
         if (x !== undefined && y !== undefined) this.adv.toast(text, x, y);
       },
       townVisit: (_hero, town) => this.openTown(town),
       meetHero: (hero, friend) => exchangeDialog(hero, friend),
-      enemyTurn: (player) => this.hud.banner(`${player.name} is moving…`),
+      enemyTurn: async (player) => {
+        setAmbience();
+        this.hud.banner(`${player.name} is moving…`);
+        // Let the browser paint and process input between rival planners,
+        // even when every route on a large map is outside the player's view.
+        if (!document.hidden) await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
+      },
       changed: () => this.refresh(),
     };
 
-    this.engine.setView(this.adv);
+    this.showMap();
     this.hud.show(true);
-    const hero = game.heroesOf(0)[0] ?? null;
+    const heroes = game.activeHeroesOf(0);
+    const hero = heroes.find(h => h.id === selected) ?? heroes[0] ?? null;
     const town = game.townsOf(0)[0];
     if (hero) this.select(hero, true);
     else if (town) this.adv.focus(town.x, town.y, true);
@@ -124,11 +215,24 @@ export class App {
   // ---------- selection ----------
 
   get hero(): Hero | null {
-    return this.game?.state.heroes.find((h) => h.id === this.sel && h.owner === 0) ?? null;
+    return this.game?.state.heroes.find((h) => h.id === this.sel && h.owner === 0 && h.stationedAt === undefined) ?? null;
   }
 
-  hasPlan() {
-    return !!this.planned && this.planned.length > 0;
+  get route() {
+    const path = this.planned, hero = this.hero;
+    if (!hero || !path?.length) return null;
+    const map=this.game.state.map;
+    return { ...this.game.journey(hero, path), target: path[path.length - 1],
+      portal:path.some(t=>t.door),
+      sailing: path.some(t=>map.terrain[t.y*map.w+t.x]===T_WATER),
+      crossing: path.some(t=>levelAt(map,t.y)!==levelAt(map,hero.y)) };
+  }
+
+  cancelRoute() {
+    if (this.busy || !this.hero) return;
+    this.dests.delete(this.hero.id);
+    this.replan();
+    this.hud.update();
   }
 
   select(hero: Hero | null, instant = false) {
@@ -140,7 +244,7 @@ export class App {
   }
 
   nextHero() {
-    const list = this.game.heroesOf(0);
+    const list = this.game.activeHeroesOf(0);
     if (!list.length) return;
     const i = list.findIndex((h) => h.id === this.sel);
     this.select(list[(i + 1) % list.length]);
@@ -152,11 +256,16 @@ export class App {
     this.planned = null;
     if (hero) {
       const d = this.dests.get(hero.id);
-      const target = d?.friendId === undefined ? d : this.game.heroesOf(hero.owner).find((h) => h.id === d.friendId);
-      if (target && !(target.x === hero.x && target.y === hero.y)) this.planned = this.game.path(hero, target.x, target.y);
+      const target = d?.friendId === undefined ? d : this.game.activeHeroesOf(hero.owner).find((h) => h.id === d.friendId);
+      if (target) {
+        const site=this.game.objAt(target.x,target.y);
+        if(site?.type==='door' && site.doorMode!=='exit' && d?.friendId===undefined)
+          this.planned=this.game.doorPath(hero,site);
+        else if(target.x!==hero.x || target.y!==hero.y) this.planned=this.game.path(hero,target.x,target.y);
+      }
       if (!this.planned) this.dests.delete(hero.id);
     }
-    this.adv.showPath(this.planned, hero ? hero.move : 0);
+    this.adv.showPath(this.planned, this.route?.today ?? 0);
   }
 
   refresh() {
@@ -164,23 +273,85 @@ export class App {
     if (this.sel !== null && !this.hero) this.sel = null;
     this.adv.selectedHero = this.sel;
     this.adv.sync();
+    this.listen();
     this.hud.update();
   }
 
+  private listen() {
+    if(this.inTown)return;
+    const hero=this.hero, state=this.game.state;
+    setAmbience(hero && !state.current && state.winner===null && this.engine.view===this.adv &&
+      levelAt(state.map,hero.y)===this.adv.level ? surroundings(state,hero) : undefined);
+  }
+
   // ---------- input ----------
+
+  private showMap() {
+    this.engine.setView(this.adv);
+    this.engine.canvas.style.cursor = mapCursors.move.css;
+  }
+
+  toggleLevel() {
+    const m=this.game.state.map;
+    if (this.busy || this.inTown || m.levels!==2) return;
+    const cam=this.adv.cam;
+    this.adv.focus(cam.target.x-.5,pairedY(m,cam.target.z)-.5,true);
+    this.listen();
+    this.engine.canvas.style.cursor = mapCursors.move.css;
+    this.adv.showPath(this.planned,this.route?.today ?? 0);
+    this.hud.update();
+  }
 
   private tileClick(x: number, y: number) {
     if (this.busy || this.inTown) return;
     const g = this.game;
     const hero = this.hero;
     const there = g.heroAt(x, y);
+    const map=g.state.map;
+    const site=g.objAt(x,y);
+    if(hero && (!there||there===hero) && site?.type==='door' && site.doorMode!=='exit'){
+      const saved=this.dests.get(hero.id);
+      const path=g.doorPath(hero,site);
+      if(!path){this.cancelRoute();this.hud.log('Passage blocked.');return;}
+      this.planned=path;
+      this.dests.set(hero.id,{x,y});
+      if(saved?.x===x && saved.y===y){void this.moveSelected();return;}
+      this.adv.showPath(path,this.route?.today??0);
+      sfx('click');
+      this.hud.update();
+      return;
+    }
+    if (hero && hero === there && map.terrain[y*map.w+x] === T_PORT && !g.boatAtDock(x,y)) {
+      if (g.berthBlocked(x,y)) this.hud.log('The berth is occupied.');
+      else void g.requestBoat(hero);
+      return;
+    }
+    if (hero && (!there || there===hero) && map.terrain[y*map.w+x]===T_STAIRS &&
+        levelAt(map,hero.y)===levelAt(map,y)) {
+      const exit=pairedY(map,y);
+      if (g.heroAt(x,exit)?.owner===hero.owner) {
+        this.hud.log('A friendly hero blocks the exit.');
+        return;
+      }
+      const path=g.path(hero,x,exit);
+      if (!path) { this.hud.log('No clear route to the passage.'); return; }
+      this.dests.set(hero.id,{x,y:exit});
+      this.planned=path;
+      this.moveSelected();
+      return;
+    }
+    const gate = g.townAt(x,y);
+    if (gate?.owner === 0 && (!hero || hero === there)) {
+      this.openTown(gate);
+      return;
+    }
     if (there && there.owner === 0 && (!hero || there === hero)) {
       if (there === hero) this.openHero(there);
       else this.select(there);
       return;
     }
     const friend = there?.owner === 0 ? there : undefined;
-    const town = friend ? undefined : g.townCovering(x, y);
+    const town = friend || g.objAt(x,y) ? undefined : g.townCovering(x, y);
     const onGate = !!town && town.x === x && town.y === y;
     if (town && town.owner === 0 && (!onGate || !hero)) {
       this.openTown(town);
@@ -197,34 +368,50 @@ export class App {
     if (path) this.dests.set(hero.id, { x: tx, y: ty, friendId: friend?.id });
     else {
       this.dests.delete(hero.id);
-      if (friend) this.hud.log(`No route to ${friend.name}.`);
+      this.hud.log(friend ? `No route to ${friend.name}.` : 'No clear route.');
     }
     this.planned = path;
-    if (friend && path?.length === 1) {
+    if (((gate?.owner === 0 && !friend) || (friend && path?.length === 1)) && this.route?.today) {
       this.moveSelected();
       return;
     }
-    this.adv.showPath(path, hero.move);
+    this.adv.showPath(path, this.route?.today ?? 0);
     sfx('click');
     this.hud.update();
   }
 
   private key(e: KeyboardEvent) {
-    if (this.busy || this.inTown || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
+    if (e.defaultPrevented || e.isComposing || e.altKey) return;
+    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyS' && !e.shiftKey) {
+      e.preventDefault();
+      if (!e.repeat && !this.busy && !this.inTown && this.save()) this.hud.log('Game saved.');
+      return;
+    }
+    if (e.repeat || ((e.code === 'Enter' || e.code === 'Space') && e.target instanceof HTMLElement &&
+        e.target.closest('button, input, select, textarea, [role="button"]'))) return;
+    if (this.busy || this.inTown || e.ctrlKey || e.metaKey) return;
+    if (e.key === '?' || e.key === 'F1') {
+      e.preventDefault();
+      void showControls();
+      return;
+    }
     switch (e.code) {
       case 'KeyM':
       case 'Space': e.preventDefault(); this.moveSelected(); break;
       case 'KeyE':
-      case 'Enter': this.endTurn(); break;
-      case 'KeyN': case 'Tab': e.preventDefault(); this.nextHero(); break;
+      case 'Enter': e.preventDefault(); this.endTurn(); break;
+      case 'KeyN': e.preventDefault(); this.nextHero(); break;
       case 'KeyH': if (this.hero) this.openHero(this.hero); break;
-      case 'KeyS': if (this.hero) openSpellbook(this.hero); break;
+      case 'KeyB': if (this.hero) openSpellbook(this.hero); break;
+      case 'KeyK': kingdom(this); break;
+      case 'Backspace': e.preventDefault(); this.cancelRoute(); break;
       case 'KeyT': {
         const t = this.game.townsOf(0)[0];
         if (t) this.openTown(t);
         break;
       }
-      case 'KeyC': if (this.hero) this.adv.focus(this.hero.x, this.hero.y); break;
+      case 'KeyU': this.toggleLevel(); break;
+      case 'KeyC': if (this.hero) this.select(this.hero); break;
       case 'Escape': this.openMenu(); break;
     }
   }
@@ -233,18 +420,40 @@ export class App {
 
   async moveSelected() {
     const hero = this.hero;
-    if (this.busy || !hero || !this.planned?.length) return;
+    if (this.busy || !hero) return;
+    if (!this.planned?.length) {
+      const boat = this.game.nearbyBoat(hero);
+      if (!boat) return;
+      this.planned = this.game.path(hero,boat.x,boat.y);
+      if (!this.planned?.length) return;
+    }
     this.busy = true;
     const path = this.planned;
     // A destination that can be reached today is forgotten once the hero sets off;
     // longer journeys are remembered and continued on the following days.
-    if (path[path.length - 1].total <= hero.move + 0.5) this.dests.delete(hero.id);
+    const route = this.game.journey(hero, path);
+    if (!route.today) {
+      this.busy = false;
+      this.adv.showPath(path, 0);
+      this.hud.update();
+      this.hud.log('Continue tomorrow.');
+      return;
+    }
+    if (!route.days) this.dests.delete(hero.id);
+    this.engine.canvas.style.cursor = mapCursors.move.css;
     this.planned = null;
     this.adv.showPath(null, 0);
-    this.hud.tooltip(null, 0, 0);
     this.hud.update();
     try {
-      await this.game.moveHero(hero, path);
+      const result = await this.game.moveHero(hero, path);
+      const last = path[path.length-1], map = this.game.state.map;
+      if (result === 'needsBoat') {
+        this.dests.set(hero.id, {x:last.x, y:last.y});
+      } else if (hero.x === last.x && hero.y === last.y && this.game.alive(hero) &&
+          map.terrain[hero.y*map.w+hero.x] === T_PORT && !this.game.boatAtDock(hero.x,hero.y)) {
+        if (this.game.berthBlocked(hero.x,hero.y)) this.hud.log('The berth is occupied.');
+        else await this.game.requestBoat(hero);
+      }
     } finally {
       this.busy = false;
     }
@@ -253,13 +462,14 @@ export class App {
 
   private async afterAction() {
     if (await this.checkOver()) return;
-    if (!this.hero) this.select(this.game.heroesOf(0)[0] ?? null);
+    if (!this.hero) this.select(this.game.activeHeroesOf(0)[0] ?? null);
     this.replan();
     this.refresh();
   }
 
   async endTurn() {
     if (this.busy || this.inTown) return;
+    this.engine.canvas.style.cursor = mapCursors.move.css;
     this.busy = true;
     this.planned = null;
     this.adv.showPath(null, 0);
@@ -276,9 +486,9 @@ export class App {
     const d = dateOf(this.game.state.day);
     this.hud.log(`Month ${d.month}, week ${d.week}, day ${d.day} dawns.`);
     if (d.day === 1) {
-      await message('A new week begins', 'Creature dwellings have been replenished, and wandering creatures have grown in number.');
+      await weekReport(this, d.month, d.week);
     }
-    this.select(this.hero ?? this.game.heroesOf(0)[0] ?? null);
+    this.select(this.hero ?? this.game.activeHeroesOf(0)[0] ?? null);
   }
 
   private async checkOver(): Promise<boolean> {
@@ -286,28 +496,27 @@ export class App {
     if (w === null) return false;
     this.refresh();
     sfx(w === 0 ? 'win' : 'lose');
-    await message(
-      w === 0 ? 'Victory!' : 'Defeat',
-      w === 0
-        ? `The enemy has been driven from the land after ${this.game.state.day} days. The realm is yours.`
-        : 'Your last stronghold has fallen. The realm belongs to the enemy.',
-    );
-    localStorage.removeItem(SAVE_KEY);
-    this.quitToTitle();
+    this.busy = true;
+    const replay = await epilogue(this.game);
+    if (replay) this.newGame(replay);
+    else this.quitToTitle();
     return true;
   }
 
   private async runBattle(setup: BattleSetup): Promise<BattleResult> {
+    setAmbience();
+    stopTravel();
+    prepareSounds('battle');
     const humanSide = this.game.isHuman(setup.att.owner) ? 0 : 1;
     this.hud.banner(null);
-    if (humanSide === 1) await message('Under attack!', `${setup.att.name} attacks ${setup.def.name}!`);
+    const quick = await battleBriefing(setup, humanSide, this.game.state.rng);
+    if (quick) return quick;
     this.hud.show(false);
-    this.engine.speed = this.combatSpeed;
+    this.engine.speed = Number(battleSpeed.get());
     const screen = new CombatScreen(this.engine, setup, this.game.state.rng, humanSide);
     const res = await screen.run();
-    this.combatSpeed = this.engine.speed;
     this.engine.speed = 1;
-    this.engine.setView(this.adv);
+    this.showMap();
     this.hud.show(true);
     return res;
   }
@@ -315,13 +524,16 @@ export class App {
   async openTown(town: Town) {
     if (this.inTown) return;
     this.inTown = true;
+    stopTravel();
+    setAmbience(new Map([[`theme-${town.faction}` as const,{gain:1,pan:0}]]));
     this.hud.setMode('town');
     this.adv.showPath(null, 0);
-    this.adv.beginOrbit(town);
+    this.engine.canvas.style.cursor = 'default';
     await openTownScreen(this, town);
-    this.adv.endOrbit();
+    this.showMap();
     this.inTown = false;
     this.hud.setMode('map');
+    if (!this.hero) this.select(this.game.activeHeroesOf(0)[0] ?? null);
     this.replan();
     this.refresh();
   }
@@ -329,9 +541,10 @@ export class App {
   async openHero(hero: Hero) {
     await openHeroScreen(this, hero);
     this.replan();
+    this.hud.update();
   }
 
   openMenu() {
-    if (!modalOpen()) showGameMenu(this);
+    if (!this.busy && !this.inTown && !modalOpen()) showGameMenu(this);
   }
 }

@@ -2,7 +2,7 @@ import type { SpellDef } from '../data/spells';
 
 // Artwork starts at the tip and extends down. Give rotating blades clearance
 // on all sides and move the browser hotspot with the tip.
-function cursor(label: string, art: string, fallback = 'crosshair', heading?: number) {
+export function cursor(label: string, art: string, fallback = 'crosshair', heading?: number) {
   const rotating = heading !== undefined;
   const size = rotating ? 52 : 40;
   const view = rotating ? 64 : 48;
@@ -52,6 +52,10 @@ function sword(hero = false) {
     <path d="M-1 32 0 31" stroke="#fff" stroke-width="1.4"/>`;
 }
 
+// The upper-left blade tip is the hotspot, matching other attack cursors.
+export const battleCursor = cursor('Battle required',
+  `<g transform="rotate(90 0 27)">${sword()}</g>${sword()}`);
+
 const bow = `
   <path d="M-26 29 0 46 26 29" fill="none" stroke-width="3.4"/>
   <path d="M-26 29 0 46 26 29" fill="none" stroke="#fff7d1" stroke-width="1.4"/>
@@ -85,6 +89,11 @@ export function meleeCursor(angle: number) {
 
 export const attacks = {
   ranged: cursor('Ranged attack', bow),
+  distant: cursor('Long shot', bow + `
+    <g transform="translate(0 45) rotate(45)">
+      <circle r="11" fill="#641e12" stroke="#ffcb67" stroke-width="2"/>
+      <path d="M-5 -6H5V0H9L0 8L-9 0H-5Z" fill="#ffdc83" stroke="none"/>
+    </g>`),
   hero: cursor('Hero strike', sword(true)),
   magic: cursor(
     'Magic attack',

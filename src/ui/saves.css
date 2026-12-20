@@ -1,0 +1,27 @@
+.save-library { width: min(560px, 94vw); }
+.save-library [hidden] { display: none; }
+.save-form:not(:empty), .save-row { display: flex; align-items: center; gap: 6px; margin: 8px 0; }
+.save-form input {
+  min-width: 0; flex: 1; font: inherit; padding: 9px 12px;
+  background: #120f0b; border: 1px solid var(--gold-dim); color: var(--ink); border-radius: 4px;
+}
+.save-library :focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.save-list { overflow-y: auto; max-height: 45vh; padding: 0 4px; }
+.save-row .save-entry { display:flex; align-items:center; text-align:left; flex:1; min-width:0; gap:12px; padding:9px; }
+.save-entry .save-emblem {flex:none; width:52px; aspect-ratio:1; border-radius:3px; border:1px solid #a88a55;}
+.save-caption {flex:1; min-width:0;}
+.save-entry time {display:block; color:#beb39e; font-size:11px; margin-top:3px;}
+.save-entry .save-day {color:#ffe1a0; font:17px Georgia,serif; flex:none;}
+@media(max-width:490px) {
+  .save-row .save-entry {gap:7px; padding:6px;}
+  .save-entry .save-emblem {display:none;}
+  .save-entry .save-day {font-size:14px;}
+  .save-library.modal {padding-inline:10px;}
+}
+.save-entry b, .save-entry small { display:block; overflow-wrap:anywhere; }
+.save-entry b { color: #ffe3ab; }
+.save-entry small { color: #d3c6b2; margin-top: 3px; }
+.save-row .small { min-width: 36px; font-size: 18px; }
+.save-confirm, .save-status { text-align: center; overflow-wrap:anywhere; }
+.save-confirm button { margin: 12px 4px 0; }
+.save-status:not(:empty) { margin-top: 12px; color: #e9c783; }

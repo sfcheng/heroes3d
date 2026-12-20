@@ -1,6 +1,6 @@
 import { CREATURES } from '../data/creatures';
 import { armyCount, copyArmy, transferTroops } from '../game/rules';
-import { PLAYER_COLORS, type Hero } from '../game/types';
+import { PLAYER_COLORS, type Army, type Hero } from '../game/types';
 import { creaturePortrait, heroPortrait } from '../render/portraits';
 import { sfx } from './audio';
 import { creatureTip, h, openModal } from './dom';
@@ -9,9 +9,9 @@ import './exchange.css';
 type Picked = { side: number; slot: number };
 
 /** The two rows are drafts. Only confirming the exchange changes the heroes. */
-export function exchangeDialog(hero: Hero, friend: Hero): Promise<void> {
+export function exchangeDialog(hero: Hero, friend: Hero | { name: string; army: Army }): Promise<void> {
   return new Promise((resolve) => {
-    const heroes = [hero, friend];
+    const heroes: (Hero | typeof friend)[] = [hero, friend];
     const armies = heroes.map((h) => structuredClone(h.army));
     let picked: Picked | null = null;
     const box = h('div', 'modal exchange');
@@ -24,8 +24,10 @@ export function exchangeDialog(hero: Hero, friend: Hero): Promise<void> {
         'section',
         'exchange-row',
         `
-      <header><img src="${heroPortrait(leader.defId, PLAYER_COLORS[leader.owner])}" alt="">
-      <div><b>${leader.name}</b><small>Level ${leader.level} · ${leader.cls}</small></div><span></span></header>
+      <header>${'defId' in leader
+        ? `<img src="${heroPortrait(leader.defId, PLAYER_COLORS[leader.owner])}" alt="">
+          <div><b>${leader.name}</b><small>Level ${leader.level} · ${leader.cls}</small></div>`
+        : `<div><b>${leader.name}</b><small>Garrison</small></div>`}<span></span></header>
       <div class="army" role="group" aria-label="${leader.name}"></div>`,
       ),
     );
@@ -132,7 +134,8 @@ export function exchangeDialog(hero: Hero, friend: Hero): Promise<void> {
 
     function move(side: number, slot: number) {
       if (!picked) return;
-      const error = transferTroops(armies[picked.side], picked.slot, armies[side], slot, Number(amount.value));
+      const error = transferTroops(armies[picked.side], picked.slot, armies[side], slot, Number(amount.value),
+        !('defId' in heroes[picked.side]));
       if (error) {
         hint.classList.add('err');
         hint.textContent = error;

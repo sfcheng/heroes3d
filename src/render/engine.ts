@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { graphics } from '../core/preferences';
 import { clamp } from '../core/util';
 
 /** A screen that owns a scene and a camera and receives input while active. */
@@ -8,6 +9,7 @@ export interface View {
   update(dt: number): void;
   onPointerDown?(e: PointerEvent): void;
   onPointerMove?(e: PointerEvent): void;
+  onPointerLeave?(e: PointerEvent): void;
   onPointerUp?(e: PointerEvent): void;
   onClick?(e: PointerEvent): void;
   onWheel?(e: WheelEvent): void;
@@ -40,11 +42,9 @@ export class Engine {
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.resize();
-    window.addEventListener('resize', () => this.resize());
+    this.applyGraphics();
+    window.addEventListener('resize', () => this.applyGraphics());
 
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('pointerdown', (e) => {
@@ -53,6 +53,7 @@ export class Engine {
       this.view?.onPointerDown?.(e);
     });
     canvas.addEventListener('pointermove', (e) => this.view?.onPointerMove?.(e));
+    canvas.addEventListener('pointerleave', (e) => this.view?.onPointerLeave?.(e));
     canvas.addEventListener('pointerup', (e) => {
       this.view?.onPointerUp?.(e);
       const d = this.down;
@@ -86,10 +87,28 @@ export class Engine {
     }
   }
 
+  applyGraphics() {
+    const profile = graphics.get();
+    const scale = profile === 'Quality' ? 2 : profile === 'Balanced' ? 1.25 : 1;
+    const ratio = Math.min(window.devicePixelRatio, scale);
+    if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio);
+    this.renderer.shadowMap.enabled = profile !== 'Performance';
+    const resolution = profile === 'Quality' ? 2048 : 1024;
+    this.view?.scene.traverse(node => {
+      if (!(node instanceof THREE.DirectionalLight) || !node.castShadow) return;
+      const shadow = node.shadow;
+      if (shadow.mapSize.x === resolution && this.renderer.shadowMap.enabled) return;
+      shadow.dispose();
+      shadow.map = null;
+      shadow.mapSize.set(resolution, resolution);
+    });
+    this.resize();
+  }
+
   setView(v: View | null) {
     this.view = v;
     this.keys.clear();
-    this.resize();
+    this.applyGraphics();
   }
 
   private frame() {

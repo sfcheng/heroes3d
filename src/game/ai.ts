@@ -1,4 +1,5 @@
 import { HERO_COST } from '../data/buildings';
+import { pick } from '../core/util';
 import { CREATURES } from '../data/creatures';
 import type { Game } from './game';
 import { flood, pathTo, type PathStep } from './path';
@@ -6,8 +7,9 @@ import { armyPower, heroPower, maxAffordable, maxMana, weekOf } from './rules';
 import type { Hero, MapObj, Player, Town } from './types';
 
 const BUILD_ORDER = [
-  'dwell2', 'dwell3', 'hall2', 'fort', 'dwell4', 'market', 'guild1', 'hall3',
-  'citadel', 'dwell5', 'dwell6', 'castle', 'guild2', 'dwell7', 'hall4', 'guild3',
+  'dwell2', 'dwell3', 'hall2', 'dwell2Plus', 'fort', 'dwell4', 'market', 'guild1', 'hall3',
+  'dwell1Plus', 'citadel', 'dwell5', 'dwell3Plus', 'dwell6', 'castle', 'dwell4Plus',
+  'guild2', 'dwell7', 'hall4', 'dwell5Plus', 'guild3', 'dwell6Plus', 'dwell7Plus',
 ];
 
 function runTown(g: Game, t: Town) {
@@ -21,10 +23,16 @@ function runTown(g: Game, t: Town) {
 }
 
 function reinforce(g: Game, town: Town) {
-  const hero = g.visitingHero(town);
-  if (!hero) return;
-  g.recruitAll(town);
-  g.mergeGarrison(town, hero);
+  const hero = g.visitingHero(town) ?? g.townHero(town);
+  if (hero) g.mergeGarrison(town, hero);
+  const army = hero?.army ?? town.garrison;
+  const basic = new Set<string>();
+  for (const [slot, stack] of army.entries()) {
+    if (!stack) continue;
+    const quote = g.promotion(town, army, slot);
+    if (quote && !g.promote(town, army, slot, quote.count)) basic.add(stack.id);
+  }
+  if (hero) g.recruitAll(town, basic);
 }
 
 const monsterPower = (m: MapObj) => CREATURES[m.creature!].power * m.count!;
@@ -50,8 +58,9 @@ function pickTarget(g: Game, p: Player, h: Hero): Target | null {
 
   // The AI builds up before it goes on the offensive: later on easier settings.
   // Until then it also keeps out of its rivals' home territory.
-  const aggressive = s.day > [35, 24, 14][s.difficulty];
   const own = g.townsOf(p.id);
+  const displaced = !own.length;
+  const aggressive = displaced || s.day > [35, 24, 14][s.difficulty];
   const rivals = s.towns.filter((t) => t.owner >= 0 && t.owner !== p.id);
   const nearest = (list: typeof own, x: number, y: number) => Math.min(...list.map((t) => Math.hypot(t.x - x, t.y - y)));
   const rivalTurf = (x: number, y: number) =>
@@ -70,19 +79,26 @@ function pickTarget(g: Game, p: Player, h: Hero): Target | null {
       case 'learnStone': v = h.visited.includes(o.id) ? 0 : 1500; break;
       case 'well': v = h.mana < maxMana(h) / 2 ? 400 : 0; break;
       case 'windmill': v = o.week === weekOf(s.day) ? 0 : 600; break;
+      case 'habitat': v = Math.min(1950,g.wildLimit(h,o)*CREATURES[o.creature!].power); break;
     }
     consider(o.x, o.y, v);
   }
   for (const e of s.heroes) {
-    if (!aggressive || e.owner === p.id || g.townAt(e.x, e.y)) continue;
-    if (mine > heroPower(e) * 1.25) consider(e.x, e.y, 6000);
+    if (e.owner === p.id || g.townAt(e.x, e.y)) continue;
+    const invading = nearest(own, e.x, e.y) <= (aggressive ? 16 : 6);
+    // When a rival can retake a town next turn, intercept comparable
+    // armies instead of endlessly passing them on the way to empty gates.
+    const margin = aggressive && invading ? 1.05 : 1.25;
+    if ((aggressive || invading) && mine > heroPower(e) * margin)
+      consider(e.x, e.y, invading ? 36000 : 6000);
   }
   for (const t of s.towns) {
     if (t.owner === p.id) {
       if (g.heroAt(t.x, t.y)) continue;
       // Unpurchased weekly growth stays in the dwellings until a hero visits.
       let reinforcements = armyPower(t.garrison);
-      for (const [id, count] of Object.entries(t.avail)) {
+      for (const [base, count] of Object.entries(t.avail)) {
+        const id = g.trainedRank(t,base);
         if (!h.army.some((stack) => !stack || stack.id === id)) continue;
         const c = CREATURES[id];
         reinforcements += Math.min(count, maxAffordable(p.res, c.cost)) * c.power;
@@ -90,8 +106,11 @@ function pickTarget(g: Game, p: Player, h: Hero): Target | null {
       if (reinforcements > armyPower(h.army) * 0.25) consider(t.x, t.y, 8000);
     } else if (aggressive) {
       const visitor = g.heroAt(t.x, t.y);
-      const defence = armyPower(t.garrison) + (visitor ? heroPower(visitor) : 0);
-      if (mine > defence * 1.3) consider(t.x, t.y, 25000);
+      const guard = g.townHero(t);
+      const defence = (guard ? heroPower(guard) : armyPower(t.garrison)) + (visitor ? heroPower(visitor) : 0);
+      // A roaming army risks a closer fight as its seven-day deadline approaches.
+      const margin = displaced ? Math.max(0.75, 1.2 - p.noTownDays * 0.08) : 1.3;
+      if (mine > defence * margin) consider(t.x, t.y, displaced ? 100000 : 25000);
     }
   }
   return best;
@@ -106,23 +125,23 @@ export async function aiTurn(g: Game, p: Player): Promise<void> {
   const wantHero = count === 0 || (count < 2 && s.day > 10 && p.res.gold > HERO_COST + 4000);
   if (wantHero) {
     for (const t of g.townsOf(p.id)) {
-      const offers = g.tavernOffers(p);
+      const offers = g.tavernOffers(t);
       if (offers.length && !g.hireError(t)) {
-        const hero = g.hire(t, offers[0]);
+        const hero = g.hire(t, offers[0].hero ? offers[0] : pick(s.rng, offers));
         if (hero && hero.x === t.x && hero.y === t.y) reinforce(g, t);
         break;
       }
     }
   }
 
-  const heroes = g.heroesOf(p.id).sort((a, b) => heroPower(b) - heroPower(a));
+  const heroes = g.activeHeroesOf(p.id).sort((a, b) => heroPower(b) - heroPower(a));
   for (const h of heroes) {
     for (let it = 0; it < 16; it++) {
       if (!g.alive(h) || s.winner !== null || h.move < 70) break;
       const before = h.move;
       const target = pickTarget(g, p, h);
       if (!target) break;
-      await g.moveHero(h, target.path);
+      await g.moveHero(h, target.path, true);
       const town = g.townAt(h.x, h.y);
       if (town && town.owner === p.id && g.alive(h)) reinforce(g, town);
       if (h.move >= before) break;

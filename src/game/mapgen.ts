@@ -1,6 +1,8 @@
 import { clamp, lerp, MinHeap, pick, rnd, rndInt, shuffle, type Rng } from '../core/util';
-import { CREATURE_LIST } from '../data/creatures';
+import { BASE_CREATURES } from '../data/creatures';
 import { ARTIFACT_LIST } from '../data/heroes';
+import { voyageMap } from './voyages';
+import { addAdventureSites } from './sites';
 import {
   D_NONE, D_ROCK, D_STRUCT, D_TREE, T_DIRT, T_GRASS, T_MOUNTAIN, T_ROAD, T_SAND, T_WATER,
   type GameMap, type MapObj, type ResId, type StatId,
@@ -17,6 +19,9 @@ export const MAPS = [
   { id: 'desert', name: 'Sunscar', size: 56, seed: 563 },
   { id: 'triad', name: 'Three Crowns', size: 64, seed: 643 },
   { id: 'basin', name: 'Kingsfall', size: 72, seed: 722 },
+  { id: 'islands', name: 'Shattered Sea', size: 96, seed: 960, levels: 1 },
+  { id: 'frost', name: 'Frostfire', size: 112, seed: 1123, levels: 2 },
+  { id: 'hollow', name: 'Hollow Crown', size: 128, seed: 1287, levels: 2 },
 ] as const;
 export type Scenario = typeof MAPS[number];
 
@@ -47,16 +52,18 @@ function lattice(r: Rng, n: number) {
 
 function pickCreature(r: Rng, budget: number) {
   const [lo, hi] = budget < 700 ? [1, 2] : budget < 2500 ? [2, 4] : budget < 6000 ? [3, 5] : budget < 9000 ? [4, 6] : [5, 7];
-  return pick(r, CREATURE_LIST.filter((c) => c.tier >= lo && c.tier <= hi));
+  return pick(r, BASE_CREATURES.filter((c) => c.tier >= lo && c.tier <= hi));
 }
 
 export function generateMap(r: Rng, diffMult: number, scenario?: Scenario): GenResult {
+  const seed = r.s;
+  if (scenario && 'levels' in scenario) return addAdventureSites(voyageMap(r, diffMult, scenario),seed);
   const size = scenario?.size ?? 48;
   for (let i = 0; i < 40; i++) {
     const g = attempt(r, diffMult, size, size, scenario?.id ?? 'isle');
     if (g) {
       if (scenario) g.map.name = scenario.name;
-      return g;
+      return addAdventureSites(g,seed);
     }
   }
   throw new Error('Map generation failed');

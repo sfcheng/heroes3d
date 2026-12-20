@@ -1,0 +1,58 @@
+.modal:has(.deployment) {
+  width: min(560px, 94vw, max(360px, 120vh - 240px));
+  padding: 13px 18px 16px;
+  background: linear-gradient(150deg,#213037,#0e191e 33%,#121919);
+  border-color:#ca9f54;
+  box-shadow: 0 14px 70px #000b,inset 0 0 0 3px #0a1419,inset 0 0 0 4px #d5ab635e;
+}
+.modal:has(.deployment) .modal-title {font:24px Georgia,serif; color:#ffe3a8; margin-bottom:8px;}
+.modal:has(.deployment) .modal-buttons {margin-top:10px;}
+.deployment {gap:8px;}
+.commanders, .commander, .formation-controls {display:flex; align-items:center; justify-content:space-between; gap:9px;}
+.commander:last-child {flex-direction:row-reverse; text-align:right;}
+.commander {min-width:0;}
+.commander img {width:clamp(32px,6vh,50px); aspect-ratio:1; border:1px solid currentColor; border-radius:4px;}
+.commander b {display:block; font:17px Georgia,serif;}
+.commander small {color:#dfd6c4;}
+.deployment .ours {color:#95d5ff;}
+.deployment .foe {color:#ffa28c;}
+.deployment .force-balance {border:none; height:4px; background:#cc6653;}
+.deployment .force-balance i {background:#6fb7e8;}
+.formation {
+  display:grid; position:relative; width:100%; margin:auto; isolation:isolate;
+  background:linear-gradient(#12232394,#0d1919a8),url('../art/terrain.webp') left top / 205% 205%;
+  border:1px solid #cda15698; border-radius:3px;
+}
+.formation[data-land="rock"] {background-position:right bottom;}
+.formation[data-land="sand"] {background-position:right top;}
+.formation[data-land="sea"] {background:radial-gradient(ellipse at 50% 40%,#255360,#142835);}
+.formation[data-land="snow"] {background:linear-gradient(#5b7286ac,#334454aa),url('../art/terrain.webp') right bottom / 200% 200%;}
+.rank-cell {box-shadow:inset 0 0 0 .5px #eddcadd1; opacity:.26;}
+.rank-cell.home-rank {background:#51baff26; box-shadow:inset 0 0 0 1px #97cfff50; opacity:1;}
+.rank-cell.wall, .rank-cell.gate {opacity:1; background:url('../art/terrain.webp') left bottom / 400%; border-inline:4px solid #918065;}
+.rank-cell.gate {background:repeating-linear-gradient(0deg,#2e1e12 0 3px,#9c652e 3px 8px); border-color:#d6ab6b;}
+.rank-cell.obstacle {opacity:1; margin:5%; background:url('../art/terrain.webp') right bottom / 400%; border-radius:48% 60% 30% 45%; box-shadow:inset 2px 4px 6px #fff5, inset -3px -5px 6px #000a, 2px 4px 4px #0009;}
+.rank-stack, .open-rank {
+  min-width:0; min-height:0; padding:0; cursor:pointer; position:relative;
+  border-radius:3px; border:2px solid currentColor; overflow:hidden; background:#111;
+}
+.open-rank {background:#ffd4733d; border:1px solid #ffc75870; cursor:crosshair;}
+.rank-stack img {display:block; width:100%; height:100%; position:absolute; inset:0;}
+.rank-stack span {
+  position:absolute; bottom:0; right:0; color:white; font:700 clamp(10px,1.6vh,14px)/1.15 'Segoe UI',sans-serif;
+  padding:0 3px 1px; background:#120c08dc; border-radius:3px 0 0;
+}
+.rank-stack[aria-pressed="true"] {color:#ffe07f; box-shadow:0 0 12px #ffbf46; z-index:1;}
+.rank-stack:hover {filter:brightness(1.24);}
+.formation-ghost {box-shadow:inset 0 0 0 2px #fff0a7; background:#ffd07165; z-index:2; pointer-events:none;}
+.formation-controls {color:#dfd6c4; font-size:13px; min-height:30px;}
+.formation-controls .rank-info {border:0; color:#ffdf93; cursor:pointer; background:none; font-size:18px; padding:0 6px 0 0;}
+.deployment button:focus-visible {outline:2px solid #ffebae; outline-offset:1px; z-index:3;}
+@media(max-height:600px),(max-width:510px) {
+  .modal:has(.deployment) {padding:10px 13px;}
+  .modal:has(.deployment) .modal-title {font-size:19px; margin-bottom:5px;}
+  .commander b {font-size:14px;}
+  .commander small, .formation-controls {font-size:11px;}
+  .deployment {gap:5px;}
+  .formation-controls .btn.small {padding:4px 7px;}
+}

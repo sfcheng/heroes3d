@@ -14,7 +14,11 @@ export const RES_NAMES: Record<ResId, string> = {
 export type Resources = Record<ResId, number>;
 export type Cost = Partial<Record<ResId, number>>;
 
-export type FactionId = 'haven' | 'inferno';
+export const FACTIONS = ['haven', 'inferno', 'sylvan', 'necropolis', 'academy'] as const;
+export type FactionId = typeof FACTIONS[number];
+export const FACTION_NAMES: Record<FactionId, string> = {
+  haven: 'Haven', inferno: 'Inferno', sylvan: 'Sylvan', necropolis: 'Necropolis', academy: 'Academy',
+};
 export type StatId = 'atk' | 'def' | 'sp' | 'kn';
 export const STAT_NAMES: Record<StatId, string> = {
   atk: 'Attack',
@@ -31,6 +35,7 @@ export type Army = (Stack | null)[];
 export const ARMY_SLOTS = 7;
 
 export interface Hero {
+  stationedAt?: number;
   id: number;
   defId: string;
   name: string;
@@ -97,6 +102,9 @@ export type ObjType =
   | 'statStone'
   | 'learnStone'
   | 'well'
+  | 'market'
+  | 'habitat'
+  | 'door'
   | 'windmill';
 
 export interface MapObj {
@@ -109,6 +117,9 @@ export interface MapObj {
   owner?: number;
   creature?: string;
   count?: number;
+  /** Paired door's tile index, including any layer offset. */
+  link?: number;
+  doorMode?: 'entrance' | 'exit' | 'both';
   artifact?: string;
   stat?: StatId;
   week?: number;
@@ -120,6 +131,17 @@ export const T_SAND = 2;
 export const T_WATER = 3;
 export const T_ROAD = 4;
 export const T_MOUNTAIN = 5;
+export const T_SNOW = 6;
+export const T_MARSH = 7;
+export const T_ASH = 8;
+export const T_LAVA = 9;
+export const T_CAVERN = 10;
+export const T_PORT = 11;
+export const T_STAIRS = 12;
+
+export const terrainName = ['Grassland','Dirt','Desert','Sea','Road','Mountain','Snow','Marsh','Volcanic ash','Lava','Cavern','Harbor','Passage'];
+export const terrainInk = ['#669540','#967345','#e6b762','#256c99','#daba81','#847966','#d9f1ff','#48847a',
+  '#714442','#ff6020','#71648d','#ffd554','#cf87ff'];
 
 export const D_NONE = 0;
 export const D_TREE = 1;
@@ -128,12 +150,29 @@ export const D_STRUCT = 3;
 
 export interface GameMap {
   name?: string;
+  /** Voyage maps store square levels consecutively in the tile arrays. Y includes the level offset. */
+  levels?: 1 | 2;
   w: number;
   h: number;
   terrain: number[];
   decor: number[];
   /** Height of each tile centre. */
   tileH: number[];
+}
+
+export const levelAt = (m: GameMap, y: number) => m.levels === 2 && y >= m.w ? 1 : 0;
+export const pairedY = (m: GameMap, y: number) => y + (levelAt(m,y) ? -m.w : m.w);
+
+export interface CampaignStats {
+  fromDay: number;
+  battles: number;
+  victories: number;
+  defeated: number;
+  lost: number;
+  captured: number;
+  mines: number;
+  built: number;
+  recruited: number;
 }
 
 export interface GameState {
@@ -147,9 +186,13 @@ export interface GameState {
   heroes: Hero[];
   towns: Town[];
   objects: MapObj[];
+  /** Water tiles occupied by moored boats. A hero at sea carries their own boat. */
+  boats?: number[];
   current: number;
   nextId: number;
   winner: number | null;
+  /** Human player's totals. Legacy saves start tracking on the day they resume. */
+  stats?: CampaignStats;
   usedHeroes: string[];
 }
 

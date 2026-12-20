@@ -51,7 +51,7 @@ export function applyExploration(shader: { vertexShader: string; fragmentShader:
 
 // Displace two independent wave trains in the fragment shader. Depth is
 // measured against the same triangles used by the map, including the shore.
-export function seaMaterial(clock: { value: number }) {
+export function seaMaterial(clock: { value: number }, caveStart = 1e4) {
   const material = new THREE.MeshStandardMaterial({
     transparent: true,
     vertexColors: true,
@@ -62,6 +62,7 @@ export function seaMaterial(clock: { value: number }) {
   });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.tide = clock;
+    shader.uniforms.caveStart = { value: caveStart };
     shader.vertexShader =
       `attribute float floorY;
       varying vec2 seaPosition;
@@ -78,6 +79,7 @@ export function seaMaterial(clock: { value: number }) {
     shader.fragmentShader =
       `
       uniform float tide;
+      uniform float caveStart;
       varying vec2 seaPosition;
       varying float bed;
       float wave(vec2 p){
@@ -90,12 +92,23 @@ export function seaMaterial(clock: { value: number }) {
         '#include <normal_fragment_maps>',
         `
         vec2 p=seaPosition;
+        bool cave=p.y>=caveStart;
+        if (cave) p+=.18*vec2(sin(p.x*2.8+.24*tide+p.y),sin(p.y*3.6-p.x*.8));
         float w=wave(p);
         vec2 slope=vec2(wave(p+vec2(.012,0.))-w,wave(p+vec2(0.,.012))-w);
-        normal=normalize(normal+mat3(viewMatrix)*vec3(slope.x,0.,slope.y)*.67);
+        normal=normalize(normal+mat3(viewMatrix)*vec3(slope.x,0.,slope.y)*(cave?.29:.67));
         float depth=max(0.,-.18+.015*sin(tide*.8)-bed);
         float foam=(1.-smoothstep(.003,.04,depth+.018*w+.013*sin(2.*tide+p.y*3.)));
         float crest=smoothstep(.78,.99,w);
+        if (cave) {
+          // Sheltered pools have small ripples and a luminous mineral rim.
+          crest=0.;
+          foam*=.39;
+          float light = wave(p*.45+vec2(9.,-4.));
+          float caustic = 1.-smoothstep(.015,.16,abs(w+.36*light));
+          totalEmissiveRadiance += vec3(.004,.19,.20)*(.04+exp(-depth*11.))*(1.+.35*w);
+          totalEmissiveRadiance += vec3(.002,.073,.094)*caustic*(.41+.47*light)*exp(-depth*4.);
+        }
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.69,.88,.84),foam*(.74+.25*w)+crest*.049);
         diffuseColor.a=.64+.33*smoothstep(0.,.25,depth);
       `,

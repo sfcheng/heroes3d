@@ -1,0 +1,29 @@
+.atlas-icon {
+  display: inline-block;
+  position: relative;
+  width: 38px;
+  aspect-ratio: 1;
+  flex: none;
+  overflow: hidden;
+  border: 1px solid #d5ae63;
+  border-radius: 4px;
+  background: #1b110b;
+  box-shadow: 0 0 0 1px #37251a, 0 2px 4px #14070077;
+}
+.atlas-icon::before {
+  content: '';
+  position: absolute;
+  inset: -3%;
+  background-position: var(--cell);
+  background-repeat: no-repeat;
+}
+.spell-art::before { background-image: url('../art/spells.webp'); background-size: 400% 300%; }
+.structure-art::before { background-size: 500% 400%; }
+.structure-art.haven::before { background-image: url('../art/haven-buildings.webp'); }
+.structure-art.civic::before { background-image: url('../art/faction-buildings.webp'); background-size: 600% 600%; }
+.structure-art.dwelling::before { background-size: 500% 500%; }
+.dwelling.sylvan::before { background-image: url('../art/sylvan.webp'); }
+.dwelling.necropolis::before { background-image: url('../art/necropolis.webp'); }
+.dwelling.academy::before { background-image: url('../art/academy.webp'); }
+.structure-art.inferno::before { background-image: url('../art/inferno-buildings.webp'); }
+.upgrade-art::before { background-image: url('../art/upgrades.webp'); background-size: 400% 300%; }

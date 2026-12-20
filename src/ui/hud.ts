@@ -1,25 +1,53 @@
 import type { App } from '../app';
+import { tips } from '../core/preferences';
+import { showControls } from './guide';
+import { FACTION_NAMES, levelAt, terrainInk, T_CAVERN, T_STAIRS, T_PORT } from '../game/types';
+import { mapAction } from './adventureCursors';
+import { doorLabel, habitats, habitatGrowth } from '../game/sites';
+import { DOOR_COST } from '../game/path';
 import { CREATURES } from '../data/creatures';
 import { ARTIFACTS } from '../data/heroes';
-import { dateOf, heroPower, heroStat, maxMana, maxMove, quantityWord, weekOf } from '../game/rules';
+import { artifactIcon } from './artifacts';
+import { armyPower, BOAT_COST, dateOf, heroPower, heroStat, maxMana, maxMove, quantityWord, weekOf } from '../game/rules';
 import {
   D_TREE, NEUTRAL_COLOR, RES_IDS, RES_NAMES, STAT_NAMES, T_DIRT, T_MOUNTAIN, T_ROAD, T_SAND, T_WATER,
 } from '../game/types';
-import { heroPortrait } from '../render/portraits';
+import { creaturePortrait, heroPortrait } from '../render/portraits';
 import { mineIcon, spellIcon, upgradeIcon } from './illustrations';
 import { openSpellbook } from './spellbook';
-import { armyRow, h, hex, resIcon, uiRoot } from './dom';
+import { kingdom } from './kingdom';
+import { armyRow, costHtml, dialog, h, hex, movement, resIcon, uiRoot } from './dom';
 
 const MINE_NAMES: Record<string, string> = {
   gold: 'Gold Mine', wood: 'Sawmill', ore: 'Ore Pit', mercury: "Alchemist's Lab",
   sulfur: 'Sulfur Dune', crystal: 'Crystal Cavern', gems: 'Gem Pond',
 };
 
-/** One-line description of whatever stands on a map tile, for the hover tooltip. */
-export function describeTile(app: App, x: number, y: number): string | null {
+/** Inspect a map object without selecting it or changing the planned route. */
+function describeTile(app: App, x: number, y: number): string | null {
   const g = app.game, s = g.state;
   const hero = g.heroAt(x, y);
   const sel = app.hero;
+  const i = y*s.map.w+x, tile=s.map.terrain[i];
+  const door=g.objAt(x,y);
+  if (door?.type==='door' && (!hero || hero===sel)) {
+    const link=door.link!, dest=s.map.w;
+    const blocked=!!g.heroAt(link%dest,Math.floor(link/dest));
+    return '<b>Dimension Door</b><br>'+doorLabel(door)+(door.doorMode==='exit'?'':blocked?' · Blocked':' · '+movement(DOOR_COST)+' move');
+  }
+  if (tile===T_STAIRS && (!hero || hero===sel)) return '<b>✦ Passage</b><br>'+(y>=s.map.w?'Ascend to surface':'Descend underground');
+  if (tile===T_PORT && (!hero || hero===sel)) {
+    const status = g.berthBlocked(x,y) ? 'Berth occupied' : g.boatAtDock(x,y) ? 'Boat ready'
+      : 'Build a boat · '+costHtml(BOAT_COST, g.human.res);
+    return '<b>⚓ Harbor</b><br>'+status;
+  }
+  if (!hero && s.boats?.includes(i)) return '<b>⚓ Moored boat</b><br>Ready to board';
+  const gate = g.townAt(x, y);
+  if (gate && (!hero || hero === sel || hero.owner !== 0 || !sel)) {
+    const action = gate.owner !== 0 ? 'Siege' : sel && !hero ? 'Move to gate' : 'Enter town';
+    const commander = g.townHero(gate);
+    return `<b>${gate.name}</b> · ${action}${commander ? '<br>♜ ' + commander.name : ''}`;
+  }
   if (hero) {
     const owner = s.players[hero.owner];
     if (sel && hero !== sel && hero.owner === sel.owner)
@@ -28,14 +56,19 @@ export function describeTile(app: App, x: number, y: number): string | null {
     const ratio = sel ? heroPower(hero) / Math.max(1, heroPower(sel)) : 1;
     return `<b>${hero.name}</b> (${owner.name})<br>Level ${hero.level} ${hero.cls}<br>Threat: ${threat(ratio)}`;
   }
-  const town = g.townCovering(x, y);
+  const o = g.objAt(x, y);
+  const town = o ? undefined : g.townCovering(x, y);
   if (town) {
     const owner = town.owner >= 0 ? s.players[town.owner].name : 'Neutral';
-    return `<b>${town.name}</b><br>${town.faction === 'haven' ? 'Haven' : 'Inferno'} town (${owner})`;
+    return `<b>${town.name}</b><br>${FACTION_NAMES[town.faction]} town (${owner})`;
   }
-  const o = g.objAt(x, y);
   if (!o) return null;
   switch (o.type) {
+    case 'market': return '<b>Marketplace</b><br>Trade resources';
+    case 'habitat': return `<div class="mine-tip"><img src="${creaturePortrait(o.creature!)}" width="54" height="54">
+      <div><b>${habitats[o.creature!]}</b><br>${o.count} ${CREATURES[o.creature!].plural} · +${habitatGrowth(o.creature!)}/week
+      <br>${costHtml(CREATURES[o.creature!].cost)} each</div></div>`;
+    case 'door': return null;
     case 'monster': {
       const c = CREATURES[o.creature!];
       const ratio = sel ? (c.power * o.count!) / Math.max(1, heroPower(sel)) : 1;
@@ -50,11 +83,18 @@ export function describeTile(app: App, x: number, y: number): string | null {
       return `<div class="mine-tip">${mineIcon(res)}<div><b>${MINE_NAMES[res]}</b>
         <div>${resIcon(res)}+${amount} / day</div><small>${owner}</small></div></div>`;
     }
-    case 'artifact': return `<b>${ARTIFACTS[o.artifact!].name}</b><br>${ARTIFACTS[o.artifact!].desc}`;
-    case 'statStone': return `<b>Stone of ${STAT_NAMES[o.stat!]}</b><br>+1 ${STAT_NAMES[o.stat!]}${sel?.visited.includes(o.id) ? '<br><i>Already visited</i>' : ''}`;
+    case 'artifact': {
+      const item = ARTIFACTS[o.artifact!];
+      return `<div class="artifact-tip">${artifactIcon(item.id)}<div><b>${item.name}</b><small>${item.desc}</small></div></div>`;
+    }
+    case 'statStone': {
+      const stat = o.stat!;
+      const name = stat === 'atk' ? 'Sword Peak' : stat === 'def' ? 'Shield Bastion' : 'Stone of ' + STAT_NAMES[stat];
+      return `<div class="mine-tip">${upgradeIcon(stat)}<div><b>${name}</b><br>+1 ${STAT_NAMES[stat]}${sel?.visited.includes(o.id) ? '<br><i>Already visited</i>' : ''}</div></div>`;
+    }
     case 'learnStone': return `<b>Learning Stone</b><br>+1000 experience${sel?.visited.includes(o.id) ? '<br><i>Already visited</i>' : ''}`;
     case 'well': return '<b>Magic Well</b><br>Restores all mana';
-    case 'windmill': return `<b>Windmill</b><br>Free resources every week${o.week === weekOf(s.day) ? '<br><i>Already visited this week</i>' : ''}`;
+    case 'windmill': return `<b>${levelAt(s.map,y) ? 'Foundry' : 'Windmill'}</b><br>Free resources every week${o.week === weekOf(s.day) ? '<br><i>Already visited this week</i>' : ''}`;
   }
 }
 
@@ -68,12 +108,14 @@ export class Hud {
   private el: HTMLElement;
   private resEl: HTMLElement;
   private dateEl: HTMLElement;
+  private routeEl = h('div', 'route-card');
+  private warning = h('div', 'realm-warning');
+  private tip = h('aside', 'first-day');
   private heroList: HTMLElement;
   private townList: HTMLElement;
   private panel: HTMLElement;
   private logEl: HTMLElement;
   private bannerEl: HTMLElement;
-  private tipEl: HTMLElement;
   private mini: HTMLCanvasElement;
   private terrainLayer = document.createElement('canvas');
   private terrainStamp = -1;
@@ -90,18 +132,26 @@ export class Hud {
     const menu = h('button', 'btn small', 'Menu');
     menu.onclick = () => app.openMenu();
     const book = h('button', 'btn small book-link', spellIcon('book')+'Spellbook');
-    book.title = 'Open spellbook (S)';
+    book.title = 'Open spellbook (B)';
     book.onclick = () => { if (app.hero) openSpellbook(app.hero); };
     this.buttons.book = book;
-    top.append(this.resEl, this.dateEl, book, menu);
+    const realm = h('button', 'btn small realm-link', '<span class="castle"></span>Kingdom');
+    realm.title = 'Kingdom overview (K)';
+    realm.onclick = () => kingdom(app);
+    top.append(this.resEl, this.dateEl, realm, book, menu);
 
     const side = h('div', 'side');
+    const layer=h('button','btn small level-switch');
+    this.buttons.layer=layer;
+    layer.onclick=()=>app.toggleLevel();
+    layer.title='View other level (U)';
     this.mini = h('canvas', 'minimap');
     this.mini.width = this.mini.height = 192;
     const jump = (e: PointerEvent) => {
       const r = this.mini.getBoundingClientRect();
-      const { w, h: mh } = app.game.state.map;
-      app.adv.focus(((e.clientX - r.left) / r.width) * w - 0.5, ((e.clientY - r.top) / r.height) * mh - 0.5, true);
+      const {w}=app.game.state.map;
+      const y=Math.max(0,Math.min(w-1,((e.clientY-r.top)/r.height)*w-.5));
+      app.adv.focus(((e.clientX - r.left) / r.width) * w - 0.5, y+app.adv.level*w, true);
     };
     this.mini.onpointerdown = (e) => {
       this.mini.setPointerCapture(e.pointerId);
@@ -128,14 +178,16 @@ export class Hud {
     mk('end', 'End turn<kbd>E</kbd>', 'End the day (E / Enter)', () => app.endTurn());
     this.buttons.end.setAttribute('aria-keyshortcuts', 'E Enter');
     this.buttons.end.classList.add('primary');
-    side.append(this.mini, this.heroList, this.townList, this.panel, actions);
+    const roster = h('div', 'roster');
+    roster.append(this.heroList, this.townList, this.panel, this.tip);
+    side.append(this.mini, layer, roster, actions);
+    const plans = h('div', 'plans');
+    plans.append(this.warning, this.routeEl);
 
     this.logEl = h('div', 'log');
     this.bannerEl = h('div', 'banner');
     this.bannerEl.style.display = 'none';
-    this.tipEl = h('div', 'tooltip');
-    this.tipEl.style.display = 'none';
-    this.el.append(top, side, this.logEl, this.bannerEl, this.tipEl);
+    this.el.append(top, side, plans, this.logEl, this.bannerEl);
     uiRoot().append(this.el);
     setInterval(() => {
       if (this.el.style.display !== 'none' && this.app.game) this.drawMinimap();
@@ -144,12 +196,10 @@ export class Hud {
 
   show(v: boolean) {
     this.el.style.display = v ? 'block' : 'none';
-    if (!v) this.tooltip(null, 0, 0);
   }
 
   setMode(mode: 'map' | 'town') {
     this.el.classList.toggle('in-town', mode === 'town');
-    this.tooltip(null, 0, 0);
   }
 
   resetCampaign() {
@@ -171,31 +221,133 @@ export class Hud {
     if (text) this.bannerEl.textContent = text;
   }
 
-  tooltip(html: string | null, x: number, y: number) {
-    if (!html) {
-      this.tipEl.style.display = 'none';
-      return;
+  inspect(x: number, y: number) {
+    const info = describeTile(this.app, x, y);
+    if (!info) return;
+    const guarded = mapAction(this.app.game, x, y) === 'guarded';
+    void dialog<void>({
+      title: guarded ? '⚔ Guarded' : 'Inspect',
+      body: h('div', 'map-inspection', info),
+      buttons: [{ label: 'Close', primary: true, value: undefined }],
+      escape: undefined,
+    });
+  }
+
+  private showRoute() {
+    const app = this.app, g = app.game, hero = app.hero, plan = app.route;
+    const card = this.routeEl;
+    card.replaceChildren();
+    if (!hero || !plan || app.busy) return;
+    const { target: {x, y}, days, today, left } = plan;
+    const visible = (a: number, b: number) => g.human.explored[b * g.state.map.w + a];
+    const town = g.townAt(x, y), other = g.heroAt(x, y), object = g.objAt(x, y);
+    const guard = town || other ? null : object?.type === 'monster' ? object : g.monsterNear(x,y);
+    let enemy = 0, name = 'Travel', portrait = '';
+    if (visible(x, y)) {
+      if (town && town.owner !== hero.owner) {
+        const commander = g.townHero(town);
+        enemy = (commander ? heroPower(commander) : armyPower(town.garrison)) + (other ? heroPower(other) : 0);
+        name = 'Siege · ' + town.name;
+      } else if (other) {
+        if (other.owner !== hero.owner) enemy = heroPower(other);
+        name = (enemy ? 'Attack ' : 'Meet ') + other.name;
+        portrait = heroPortrait(other.defId, g.state.players[other.owner].color);
+      } else if (guard && visible(guard.x, guard.y)) {
+        const c = CREATURES[guard.creature!];
+        enemy = c.power * guard.count!;
+        portrait = creaturePortrait(c.id);
+        name = quantityWord(guard.count!) + ' ' + c.plural;
+      } else if (town) name = town.name;
+      else if (object) {
+        const labels = {
+          market:'Marketplace', habitat:habitats[object.creature!], door:doorLabel(object),
+          resource: RES_NAMES[object.res!], chest: 'Treasure Chest', windmill: levelAt(g.state.map,y) ? 'Foundry' : 'Windmill',
+          artifact: ARTIFACTS[object.artifact!]?.name, mine: MINE_NAMES[object.res!],
+          statStone: '+1 ' + STAT_NAMES[object.stat!], learnStone: 'Learning Stone', well: 'Magic Well', monster: 'Battle',
+        };
+        name = labels[object.type];
+      }
     }
-    this.tipEl.innerHTML = html;
-    this.tipEl.style.display = 'block';
-    this.tipEl.style.left = `${Math.min(x + 18, window.innerWidth - 240)}px`;
-    this.tipEl.style.top = `${Math.min(y + 18, window.innerHeight - 90)}px`;
+    const tile=g.state.map.terrain[y*g.state.map.w+x];
+    if(name==='Travel' && tile===T_PORT) name='Harbor';
+    if(name==='Travel' && tile===T_WATER) name='Sail';
+    if(plan.sailing) name='⚓ '+name;
+    if(plan.crossing) name='✦ '+name;
+    if(plan.portal) {
+      const end=plan.target.door && object?.type==='door';
+      name=end ? 'Dimension Door · '+(object.doorMode==='both'?'↔ Two-way':'→ One-way') : '✧ '+name;
+    }
+    const eta = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : 'In ' + days + ' days';
+    const info = h('div', 'route-detail', '<b>' + name + '</b>');
+    if (plan.purchases) info.append(h('div', '', '⚓ '+costHtml(BOAT_COST, g.human.res, plan.purchases)));
+    if (enemy) {
+      const ratio = enemy / Math.max(1, heroPower(hero));
+      info.append(h('div', ratio >= 1.1 ? 'err' : ratio < 0.7 ? 'ok' : '', '⚔ ' + threat(ratio) + ' threat'));
+    }
+    info.append(h('div', '', eta + ' · ' + movement(left) + ' move left'));
+    const go = h('button', 'btn small primary', 'Move');
+    go.disabled = !today;
+    go.title = today ? 'Move to target (M)' : 'Continue tomorrow';
+    go.onclick = () => app.moveSelected();
+    const cancel = h('button', 'btn small', '×');
+    cancel.title = 'Cancel route (Backspace)';
+    cancel.setAttribute('aria-label','Cancel route');
+    cancel.onclick = () => app.cancelRoute();
+    if (portrait) {
+      const image = h('img');
+      image.src = portrait;
+      image.alt = '';
+      card.append(image);
+    }
+    card.append(info, go, cancel);
+    card.title = 'Estimated arrival with the current army';
+  }
+
+  private updateTip() {
+    const app=this.app, g=app.game, hero=app.hero;
+    this.tip.replaceChildren();
+    if (tips.get() === 'Off' || g.state.day !== 1 || !hero || g.state.winner !== null) return;
+    const bar = h('div');
+    const guide = h('button', '', 'First day · ?');
+    guide.title = 'How to play (F1)';
+    guide.onclick = () => void showControls();
+    const close = h('button','','×');
+    close.setAttribute('aria-label','Turn off first day tips');
+    close.onclick = () => { tips.set('Off'); this.tip.replaceChildren(); };
+    bar.append(guide, close);
+    const town=g.townAt(hero.x,hero.y);
+    const text = app.route?.today ? 'Click again or press M to travel.' :
+      hero.move < 70 || app.route ? 'Press E to end the day. Your route carries over.' :
+      town && !g.stats.built ? 'Press T to visit your town. Open the hall to build.' :
+      town && !g.stats.recruited && g.recruitmentPlan(town).total > 0 ? 'Open a dwelling in town to recruit troops.' :
+      hero.move === maxMove(hero) ? 'Click a chest or a road to plan your first move.' :
+      'Right-click a creature to check its threat.';
+    this.tip.append(bar,h('span','',text));
   }
 
   update() {
     const app = this.app, g = app.game;
     if (!g) return;
     const s = g.state, p = g.human;
+    this.el.inert = app.busy;
+    this.buttons.layer.hidden=s.map.levels!==2;
+    this.buttons.layer.textContent=app.adv.level ? '✦ Underground ⇅' : '☀ Surface ⇅';
+    this.warning.textContent = g.townsOf(0).length ? '' : '⚑ Capture a town · ' + (7 - p.noTownDays) + ' days left';
+    this.showRoute();
+    this.updateTip();
     const inc = g.income(p);
     this.resEl.innerHTML = RES_IDS.map((k) =>
       `<span class="res-item" title="${RES_NAMES[k]}: +${inc[k]} per day">${resIcon(k)}${p.res[k]}${k === 'gold' ? `<small>+${inc[k]}</small>` : ''}</span>`).join('');
     const d = dateOf(s.day);
-    this.dateEl.textContent = `Month ${d.month} · Week ${d.week} · Day ${d.day}`;
+    this.dateEl.innerHTML = `<span>Month ${d.month} · Week ${d.week} · </span>Day ${d.day}`;
+    this.dateEl.title = `Month ${d.month} · Week ${d.week} · Day ${d.day}`;
 
     const sel = app.hero;
     this.heroList.innerHTML = '';
-    for (const hero of g.heroesOf(0)) {
-      const card = h('div', 'card' + (hero === sel ? ' selected' : ''));
+    for (const hero of g.activeHeroesOf(0)) {
+      const card = h('button', 'card' + (hero === sel ? ' selected' : ''));
+      card.setAttribute('aria-label',hero.name);
+      card.setAttribute('aria-pressed',String(hero === sel));
       card.title = `${hero.name} - level ${hero.level} ${hero.cls}`;
       const mv = Math.round((hero.move / maxMove(hero)) * 100);
       const mn = Math.round((hero.mana / Math.max(1, maxMana(hero))) * 100);
@@ -206,7 +358,8 @@ export class Hud {
     }
     this.townList.innerHTML = '';
     for (const t of g.townsOf(0)) {
-      const card = h('div', 'card town', `<div class="castle"></div><span>${t.name}</span>${t.built ? '' : '<em title="You can still build here today">!</em>'}`);
+      const card = h('button', 'card town', `<span class="castle"></span><span>${t.name}</span>${t.built ? '' : '<em title="You can still build here today">!</em>'}`);
+      card.setAttribute('aria-label',t.name);
       card.title = `${t.name} - open the town screen (T)`;
       card.onclick = () => app.openTown(t);
       this.townList.append(card);
@@ -223,14 +376,23 @@ export class Hud {
           <span title="Spellpower">${upgradeIcon('sp')}${heroStat(sel, 'sp')}</span>
           <span title="Knowledge">${upgradeIcon('kn')}${heroStat(sel, 'kn')}</span>
         </div>
-        <div class="meter" title="Movement left today"><b class="move" style="width:${(sel.move / maxMove(sel)) * 100}%"></b><span>Move ${Math.floor(sel.move / 100)}/${Math.floor(maxMove(sel) / 100)}</span></div>
+        <div class="meter" title="Movement left today"><b class="move" style="width:${(sel.move / maxMove(sel)) * 100}%"></b><span>Move ${movement(sel.move)}/${movement(maxMove(sel))}</span></div>
         <div class="meter" title="Mana"><b class="mana" style="width:${(sel.mana / Math.max(1, maxMana(sel))) * 100}%"></b><span>Mana ${sel.mana}/${maxMana(sel)}</span></div>`;
       this.panel.append(armyRow(sel.army, () => app.openHero(sel)));
     } else {
-      this.panel.innerHTML = '<div class="muted">No hero selected.<br>Hire one in a town tavern.</div>';
+      const town = g.townsOf(0).find(t => g.townHero(t));
+      if (town) {
+        const deploy = h('button', 'btn small', '♜ ' + town.name + ' · Garrison');
+        deploy.onclick = () => app.openTown(town);
+        this.panel.append(deploy);
+      } else this.panel.innerHTML = '<div class="muted">No hero selected.<br>Hire one in a town tavern.</div>';
     }
-    this.buttons.move.disabled = app.busy || !app.hasPlan();
-    this.buttons.next.disabled = app.busy || g.heroesOf(0).length < 2;
+    const route = app.route;
+    const boat = !route && sel && g.nearbyBoat(sel);
+    this.buttons.move.innerHTML = (boat ? '⚓ Board' : 'Move') + '<kbd>M</kbd>';
+    this.buttons.move.title = boat ? 'Board nearby boat (M)' : 'Move to target (M / Space)';
+    this.buttons.move.disabled = app.busy || !(boat && sel ? sel.move >= boat.cost : route?.today);
+    this.buttons.next.disabled = app.busy || g.activeHeroesOf(0).length < 2;
     this.buttons.hero.disabled = !sel;
     this.buttons.book.disabled = app.busy || !sel;
     this.buttons.end.disabled = app.busy;
@@ -239,24 +401,26 @@ export class Hud {
 
   private drawMinimap() {
     const app = this.app, s = app.game.state;
-    const { w, h: mh, terrain, decor } = s.map;
+    const { w, terrain, decor } = s.map;
+    const offset = app.adv.level*w;
     const ex = app.game.human.explored;
     const size = this.mini.width, k = size / w;
     let stamp = 0;
     for (let i = 0; i < ex.length; i++) stamp += ex[i];
-    stamp += s.seed * 7919;
+    stamp += s.seed * 7919 + offset*100000;
     if (stamp !== this.terrainStamp) {
       this.terrainStamp = stamp;
       this.terrainLayer.width = this.terrainLayer.height = size;
       const c = this.terrainLayer.getContext('2d')!;
       c.fillStyle = '#05070c';
       c.fillRect(0, 0, size, size);
-      for (let y = 0; y < mh; y++) {
+      for (let y = 0; y < w; y++) {
         for (let x = 0; x < w; x++) {
-          const i = y * w + x;
+          const i = (y+offset) * w + x;
           if (!ex[i]) continue;
           const t = terrain[i];
-          c.fillStyle = t === T_WATER ? '#2b6ea8' : t === T_MOUNTAIN ? '#8a847c' : t === T_ROAD ? '#c8ad7a'
+          c.fillStyle = offset && t===T_WATER ? '#17848a' : t===T_CAVERN ? (decor[i] ? '#4a485e' : '#908697')
+            : t>=6 ? terrainInk[t] : t === T_WATER ? '#2b6ea8' : t === T_MOUNTAIN ? (offset?'#242336':'#8a847c') : t === T_ROAD ? '#c8ad7a'
             : decor[i] === D_TREE ? '#2f6a30' : t === T_SAND ? '#d9c690' : t === T_DIRT ? '#8f7048' : '#4f8f3a';
           c.fillRect(x * k, y * k, k + 0.5, k + 0.5);
         }
@@ -264,8 +428,37 @@ export class Hud {
     }
     const c = this.mini.getContext('2d')!;
     c.drawImage(this.terrainLayer, 0, 0);
+    c.save();
+    c.translate(0,-offset*k);
+    if(s.map.levels) terrain.forEach((t,i)=>{
+      if((t!==T_PORT && t!==T_STAIRS) || !ex[i]) return;
+      c.fillStyle=terrainInk[t];
+      c.fillRect(i%w*k-2,Math.floor(i/w)*k-2,k+4,k+4);
+    });
+    if (!offset) for (const tile of s.boats ?? []) {
+      if (!ex[tile]) continue;
+      const x=(tile%w+.5)*k, y=(Math.floor(tile/w)+.5)*k;
+      c.fillStyle = '#fff2ca';
+      c.beginPath();
+      c.moveTo(x+1,y-4);
+      c.lineTo(x+1,y+1);
+      c.lineTo(x-3,y+1);
+      c.fill();
+      c.fillStyle = '#c56532';
+      c.fillRect(x-3,y+1,6,2);
+    }
     const color = (owner: number | undefined) => hex((owner ?? -1) >= 0 ? s.players[owner!].color : NEUTRAL_COLOR);
     for (const o of s.objects) {
+      if (ex[o.y*w+o.x] && (o.type==='market'||o.type==='habitat'||o.type==='door')) {
+        c.fillStyle=o.type==='market'?'#ffda62':o.type==='habitat'?'#99ef8b':o.doorMode==='both'?'#4cffff':'#ff964c';
+        const px=(o.x+.5)*k,py=(o.y+.5)*k;
+        c.strokeStyle='#171623';
+        c.lineWidth=1;
+        c.beginPath();
+        if(o.type==='door') c.arc(px,py,2.8,0,Math.PI*2);
+        else c.rect(px-2,py-2,4,4);
+        c.fill(); c.stroke();
+      }
       if (o.type !== 'mine' || !ex[o.y * w + o.x]) continue;
       c.fillStyle = color(o.owner);
       c.fillRect(o.x * k - 1, o.y * k - 1, k + 2, k + 2);
@@ -278,6 +471,7 @@ export class Hud {
       c.fillRect((t.x - 1) * k, (t.y - 2) * k, 3 * k, 2 * k);
     }
     for (const hero of s.heroes) {
+      if (hero.stationedAt !== undefined) continue;
       if (!ex[hero.y * w + hero.x]) continue;
       c.beginPath();
       c.arc((hero.x + 0.5) * k, (hero.y + 0.5) * k, k * 0.95, 0, Math.PI * 2);
@@ -291,5 +485,6 @@ export class Hud {
     c.strokeStyle = 'rgba(255,255,255,0.85)';
     c.lineWidth = 1;
     c.strokeRect((t.x - r) * k, (t.z - r * 0.7) * k, r * 2 * k, r * 1.4 * k);
+    c.restore();
   }
 }

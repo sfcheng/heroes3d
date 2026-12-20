@@ -1,4 +1,5 @@
 import type { FactionId, StatId } from '../game/types';
+import { factionCreatures } from './creatures';
 
 export interface SkillDef {
   id: string;
@@ -17,7 +18,7 @@ const skills: SkillDef[] = [
   { id: 'archery', name: 'Archery', effect: 'Ranged damage', step: 12, unit: '%', desc: 'Your troops deal more damage with ranged attacks.' },
   { id: 'defense', name: 'Defense', effect: 'Damage taken', step: -8, unit: '%', desc: 'Your troops take less damage from melee and ranged attacks.' },
   { id: 'logistics', name: 'Logistics', effect: 'Daily movement', step: 10, unit: '%', desc: 'Your hero can travel farther each day.' },
-  { id: 'leadership', name: 'Leadership', effect: 'Morale', step: 1, unit: '', desc: 'Each point gives troops a 10% chance to start halfway to their next turn.' },
+  { id: 'leadership', name: 'Leadership', effect: 'Morale', step: 1, unit: '', desc: 'Each point adds a 10% chance of one immediate extra action. Bonus actions cannot trigger another.' },
   { id: 'luck', name: 'Luck', effect: 'Luck', step: 1, unit: '', desc: 'Each point gives troops a 10% chance to deal double damage.' },
   { id: 'sorcery', name: 'Sorcery', effect: 'Spell damage', step: 15, unit: '%', desc: 'Your hero deals more damage with single-target and area spells.' },
   { id: 'wisdom', name: 'Enlightenment', effect: 'Experience gained', step: 15, unit: '%', desc: 'Your hero earns more experience from battles and rewards.' },
@@ -72,6 +73,9 @@ export interface HeroDef {
 /** Chance weights for which primary stat rises on level-up. */
 export const CLASS_WEIGHTS: Record<string, Record<StatId, number>> = {
   Knight: { atk: 30, def: 45, sp: 10, kn: 15 },
+  Ranger: { atk: 35, def: 30, sp: 15, kn: 20 },
+  Necromancer: { atk: 15, def: 25, sp: 40, kn: 20 },
+  Wizard: { atk: 10, def: 15, sp: 35, kn: 40 },
   'Demon Lord': { atk: 45, def: 15, sp: 20, kn: 20 },
 };
 
@@ -117,5 +121,52 @@ export const HERO_DEFS: HeroDef[] = [
     bio: 'A trickster whom fortune seems to favour.',
   },
 ];
+
+// Each starting profile spends six primary points. Roster order matches the portrait sheets.
+const profiles: Record<string, HeroDef['stats']> = {
+  offense: [3, 1, 1, 1], defense: [1, 3, 1, 1], archery: [2, 2, 1, 1],
+  logistics: [2, 1, 1, 2], luck: [1, 2, 2, 1], leadership: [2, 1, 2, 1],
+  sorcery: [1, 1, 2, 2], wisdom: [1, 1, 1, 3],
+};
+function roster(
+  faction: FactionId, cls: string, colors: number[], accent: number,
+  counts: [number, number][], entries: [string, string, string][],
+) {
+  const troops = factionCreatures(faction);
+  entries.forEach(([name, skill, spells], i) => {
+    HERO_DEFS.push({
+      id: name.toLowerCase(), name, faction, cls, skill, stats: profiles[skill], spells: spells.split(' '),
+      colors: [colors[i % colors.length], accent], bio: SKILLS[skill].desc,
+      army: counts.map(([min, max], tier) => [troops[tier].id, min, max]),
+    });
+  });
+}
+
+roster('haven', 'Knight', [0x35578d, 0x783d59, 0x326456], 0xf7d481, [[24,32],[10,14],[6,8]], [
+  ['Oswin','defense','stoneskin'], ['Brielle','luck','haste'], ['Rowan','archery','bless'],
+  ['Samira','wisdom','arrow bless'], ['Galen','offense','haste'], ['Tessa','sorcery','arrow slow'],
+]);
+roster('inferno', 'Demon Lord', [0x88212a, 0x602954, 0x3b2935], 0xff952e, [[14,20],[10,14],[3,5]], [
+  ['Rhaz','leadership','haste'], ['Velka','logistics','slow'], ['Karn','offense','bless'],
+  ['Ilyra','archery','curse'], ['Azrek','wisdom','slow arrow'], ['Sereth','sorcery','arrow haste'],
+]);
+roster('sylvan', 'Ranger', [0x165b42, 0x667334, 0x31745b, 0x35502b], 0xe5be65, [[14,18],[9,12],[4,6]], [
+  ['Aerin','archery','bless'], ['Orren','wisdom','slow stoneskin'], ['Naia','leadership','haste'],
+  ['Finnian','logistics','haste'], ['Eira','sorcery','arrow slow'], ['Bram','offense','bless'],
+  ['Liora','luck','stoneskin'], ['Talren','defense','slow'], ['Maelin','wisdom','arrow bless'],
+  ['Sylas','archery','haste'],
+]);
+roster('necropolis', 'Necromancer', [0x452d60, 0x24344b, 0x713246, 0x292235], 0x79ffdc, [[20,26],[12,16],[5,7]], [
+  ['Vesper','sorcery','arrow curse'], ['Mordren','wisdom','slow arrow'], ['Zora','luck','curse'],
+  ['Lucan','offense','haste'], ['Veyla','logistics','slow'], ['Ossian','defense','stoneskin'],
+  ['Carmine','leadership','curse'], ['Damar','archery','bless'], ['Neris','sorcery','slow arrow'],
+  ['Varro','defense','haste'],
+]);
+roster('academy', 'Wizard', [0x193e82, 0x392f8c, 0x146474, 0x986027], 0xedd490, [[15,21],[10,14],[5,7]], [
+  ['Farid','wisdom','arrow haste'], ['Zahra','sorcery','arrow slow'], ['Idris','wisdom','bless slow'],
+  ['Amara','leadership','stoneskin'], ['Rafi','luck','haste'], ['Soraya','defense','stoneskin'],
+  ['Tarek','offense','bless'], ['Pippa','archery','haste'], ['Azul','sorcery','arrow bless'],
+  ['Mira','logistics','slow'],
+]);
 
 export const HEROES: Record<string, HeroDef> = Object.fromEntries(HERO_DEFS.map((h) => [h.id, h]));

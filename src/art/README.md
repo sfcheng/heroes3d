@@ -1,8 +1,30 @@
 # Realms of Valor art
 
+The underground floor uses `cave-floor.webp`, an original top-down ImageGen scan-style texture of worn slate-grey limestone with calcite seams, grit and accumulated silt. The generator supplied a single square image. It is stored as WebP and loaded for two-level campaigns. The renderer blends the margins and derives relief from the image. The cave shader rotates two exposures and mixes rock, damp sediment, ice and molten basalt in world space. Cliffs, crystal growths and fungi are procedural 3D meshes.
+
+The campaign results use `epilogue.webp`, a two-row panoramic atlas made with ImageGen for this game. The upper half depicts the capital at sunrise after victory. The lower half shows the same realm at dusk after defeat. The two halves share a blue banner bearing a gold sun. The results panel selects the appropriate half with CSS. Text, campaign statistics and controls are live interface elements.
+
 The four original texture sheets were made with built-in ImageGen and are stored in this directory as WebP. The renderer reads surfaces in a 4 by 4 grid, terrain and branches in 2 by 2 grids and portraits in a 5 by 5 grid. The cell order is part of the asset format. See [Spell and building artwork](spellbook-and-town.md) for the additional atlases and resource strip.
 
+The shipyard icon `boat.webp` is an orthographic render of the game's own `sailingShip` model in its moored colors.
+
 ## Generation prompts
+
+### Factions and title screen
+
+The title landscape in `realms.webp` leaves a dark forest on the left for the menu. The artwork is anchored on the right to keep the mounted rider in view.
+
+The new ImageGen portrait sheets use row-major order. In `champions.webp` the four columns and three rows hold six Haven heroes followed by six Inferno heroes. The original eight heroes remain in `portraits.webp`.
+
+Each of `sylvan.webp`, `necropolis.webp` and `academy.webp` has five columns and five rows. Cells 0–9 are heroes, 10–16 are creatures by tier, 17–23 are their dwellings, and 24 is the faction skyline. The layout is used by `render/portraits.ts`, `ui/illustrations.ts` and `ui/menu.css`.
+
+### artifacts.webp
+
+Original transparent ImageGen sheet with twelve individually painted relics in a four-column grid. The silhouettes, materials and gemstones distinguish each item at map scale. Bounds in `artifacts.ts` are shared by the hero screen, pickup, hover and map pedestal.
+
+### basalt.webp
+
+Original square ImageGen albedo of a volcanic plain seen directly overhead in overcast light. Angular charcoal basalt shelves emerge from winding channels of windblown taupe ash, with fine cinder gravel, iron oxide streaks and dark fissures. The renderer blends the margins, derives the normal map, and layers rotated samples at two scales on volcanic maps and battlefields.
 
 ### branches.webp
 
@@ -20,6 +42,10 @@ ROW TWO: 1. luxurious woven brocade cloth tapestry, delicate scrolling floral da
 ROW THREE: 1. roof of overlapping rounded medieval clay shingles in horizontal rows with sharp curved relief; 2. ornate goldsmith's embossed precious metal filigree and beaded edging, bright greyscale; 3. pale softly mottled bleached bone; 4. one elegant long feather straight vertical macro texture, central shaft and fine rows of down-pointing barbs covering whole tile.
 ROW FOUR: 1. grey wolf fur growing DOWN in fine organic clumps, sharp detail; 2. interlocking dragon hide, overlapping reptile scales pointing downward, convex glints, about 10 scales across; 3. finely veined leathery membranous skin like bat wing, elegant raised branching veins; 4. fine linked metal chainmail textile.
 Keep values mostly bright, greyscale only. No objects, no tokens, no lettering, no numbers and no mockup -- only 16 separate square texture swatches as seamless as possible.
+
+### masonry.webp
+
+Original 2×2 architectural texture sheet. The top row contains stone and roof tiles. The lower row contains timber and decorative metal. The town renderer packs luminance into red and relief slopes into green and blue, then applies faction colors to the modeled surfaces.
 
 ### portraits.webp
 

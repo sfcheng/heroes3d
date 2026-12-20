@@ -1,12 +1,12 @@
 import type { App } from '../app';
-import { ARTIFACTS } from '../data/heroes';
+import { artifactButton } from './artifacts';
 import { spellDesc, SPELLS } from '../data/spells';
 import { heroLuck, heroMorale, heroStat, maxMana, maxMove, xpForLevel } from '../game/rules';
 import { STAT_NAMES, type Hero } from '../game/types';
 import { heroPortrait } from '../render/portraits';
 import treasure from '../art/treasure.webp';
 import { sfx } from './audio';
-import { armyRow, dialog, h, openModal } from './dom';
+import { armyRow, dialog, h, movement, openModal } from './dom';
 import { spellIcon, upgradeIcon } from './illustrations';
 import { learnedSkill } from './levelUp';
 import { openSpellbook } from './spellbook';
@@ -25,6 +25,7 @@ export function openHeroScreen(app: App, hero: Hero): Promise<void> {
       resolve();
     };
     const onKey = (e: KeyboardEvent) => {
+      if (box.parentElement?.nextElementSibling?.classList.contains('modal-back')) return;
       if (e.code === 'Escape' || e.code === 'KeyH') done();
     };
     window.addEventListener('keydown', onKey);
@@ -36,7 +37,6 @@ export function openHeroScreen(app: App, hero: Hero): Promise<void> {
         const total = heroStat(hero, k), bonus = total - hero[k];
         return `<div class="stat">${upgradeIcon(k)}<b>${total}</b><small>${STAT_NAMES[k]}${bonus ? ` (+${bonus})` : ''}</small></div>`;
       };
-      const arts = hero.artifacts.map((id) => `<li><b>${ARTIFACTS[id].name}</b><small>${ARTIFACTS[id].desc}</small></li>`).join('');
       const sp = heroStat(hero, 'sp');
       const spells = hero.spells
         .map((id) => SPELLS[id])
@@ -49,7 +49,7 @@ export function openHeroScreen(app: App, hero: Hero): Promise<void> {
             <div>Level ${hero.level} ${hero.cls}</div>
             <div class="meter"><b class="xp" style="width:${((hero.xp - prev) / (next - prev)) * 100}%"></b><span>Experience ${hero.xp} / ${next}</span></div>
             <div class="meter"><b class="mana" style="width:${(hero.mana / Math.max(1, maxMana(hero))) * 100}%"></b><span>Mana ${hero.mana} / ${maxMana(hero)}</span></div>
-            <div class="meter"><b class="move" style="width:${(hero.move / maxMove(hero)) * 100}%"></b><span>Movement ${Math.floor(hero.move / 100)} / ${Math.floor(maxMove(hero) / 100)}</span></div>
+            <div class="meter"><b class="move" style="width:${(hero.move / maxMove(hero)) * 100}%"></b><span>Movement ${movement(hero.move)} / ${movement(maxMove(hero))}</span></div>
             <div class="minor">Morale ${heroMorale(hero) >= 0 ? '+' : ''}${heroMorale(hero)} · Luck ${heroLuck(hero) >= 0 ? '+' : ''}${heroLuck(hero)}</div>
           </div>
           <div class="stat-grid">${stat('atk')}${stat('def')}${stat('sp')}${stat('kn')}</div>
@@ -57,10 +57,13 @@ export function openHeroScreen(app: App, hero: Hero): Promise<void> {
         <div class="hero-cols">
           <div><h4>Skills</h4><div class="known-skills"></div></div>
           <div><h4>Spells</h4><ul>${spells || '<li class="muted">None - visit a Mage Guild</li>'}</ul></div>
-          <div><h4>Artifacts</h4><ul>${arts || '<li class="muted">None</li>'}</ul></div>
+          <div><h4>Artifacts</h4><div class="artifact-list"></div></div>
         </div>
         <h4>Army <small>click two slots to swap or merge them · Shift-click splits a stack in half</small></h4>`;
       const skills = box.querySelector('.known-skills')!;
+      const artifacts = box.querySelector('.artifact-list')!;
+      for (const id of hero.artifacts) artifacts.append(artifactButton(id));
+      if (!artifacts.childElementCount) artifacts.append(h('span', 'muted', 'None'));
       for (const [id, rank] of Object.entries(hero.skills)) skills.append(learnedSkill(id, rank));
       if (!skills.childElementCount) skills.append(h('span', 'muted', 'None'));
       box.append(armyRow(hero.army, (i, e) => {
@@ -104,6 +107,7 @@ export function openHeroScreen(app: App, hero: Hero): Promise<void> {
 
 
 export function chestDialog(hero: Hero, gold: number, xp: number): Promise<'gold' | 'xp'> {
+  sfx('treasure');
   const body = h('div', 'treasure-reward');
   const image = h('img');
   image.src = treasure;

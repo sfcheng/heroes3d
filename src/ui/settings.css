@@ -1,0 +1,14 @@
+.preferences fieldset {min-width:0; padding:0; border:0; margin:15px 0 10px;}
+.preferences legend {font:16px Georgia,serif; color:#ffe1a5; margin-bottom:7px;}
+.preferences .choices {display:flex; gap:5px;}
+.preferences .choices button {flex:1; min-height:36px; padding-inline:4px;}
+.preferences .choices button[aria-pressed="true"] {border-color:#f6d577; background:linear-gradient(#936e30,#634522); color:#fff1cb; box-shadow:inset 0 0 0 1px #fae5a33b;}
+.preferences :focus-visible {outline:2px solid #ffe7a6; outline-offset:1px;}
+.preferences .volume-row {margin-top:20px; border-top:1px solid #93713e77; padding-top:16px;}
+.preferences .volume-row span {min-width:75px; text-align:center; color:#ffe1a5; font:16px Georgia,serif;}
+@media(max-width:420px) { .preferences .choices button {font-size:11px;} }
+@media(max-height:575px) {
+  .preferences fieldset {margin:8px 0;}
+  .preferences .volume-row {margin-top:12px; padding-top:10px;}
+  .preferences .choices button {min-height:31px;}
+}

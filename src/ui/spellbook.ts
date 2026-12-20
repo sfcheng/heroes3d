@@ -35,7 +35,7 @@ export function openSpellbook(hero: Hero, choose?: (spell: SpellDef) => void) {
     if (prior instanceof HTMLElement && prior.isConnected) prior.focus({ preventScroll: true });
   }
   function key(e: KeyboardEvent) {
-    if (e.code === 'Escape' || e.code === 'KeyS' || (choose && e.code === 'KeyC')) {
+    if (e.code === 'Escape' || e.code === 'KeyS' || (!choose && e.code === 'KeyB') || (choose && e.code === 'KeyC')) {
       e.preventDefault();
       if (!e.repeat) finish();
     }

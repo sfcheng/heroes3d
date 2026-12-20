@@ -1,5 +1,5 @@
 import { SPELLS } from '../data/spells';
-import { Combat, CW, unitHp, type Actor, type BattleResult, type BattleSetup, type CEvent, type CUnit } from './combat';
+import { Combat, CW, gaps, unitHp, type Actor, type BattleResult, type BattleSetup, type CEvent, type CUnit } from './combat';
 import type { Rng } from '../core/util';
 
 /** Value of dealing `dmg` to a stack, measured in destroyed army power. */
@@ -8,8 +8,8 @@ function worth(t: CUnit, dmg: number) {
   return t.def.shots > 0 ? v * 1.3 : v;
 }
 
-const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => {
-  const dx = Math.abs(a.x - b.x), dy = Math.abs(a.y - b.y);
+const dist = (a: Pick<CUnit, 'x'|'y'|'size'>, b: CUnit) => {
+  const [dx,dy] = gaps(a,b);
   return Math.max(dx, dy) + 0.5 * Math.min(dx, dy);
 };
 
@@ -42,8 +42,7 @@ function heroAct(c: Combat, side: number): CEvent[] {
     } else if (s.kind === 'area') {
       for (const e of foes) {
         let v = 0;
-        for (const u of c.units) {
-          if (u.dead || Math.abs(u.x - e.x) > 1 || Math.abs(u.y - e.y) > 1) continue;
+        for (const u of c.areaTargets(e.x, e.y)) {
           const w = worth(u, c.spellPower(side, s, u));
           v += u.side === side ? -1.5 * w : w;
         }
@@ -107,14 +106,18 @@ export function aiAct(c: Combat, a: Actor): CEvent[] {
     const joust = u.def.abilities.includes('jousting');
     spots.sort((p, q) => (joust ? q.cost - p.cost : p.cost - q.cost));
     const dealt = worth(e, c.damage(u, e, { moved: spots[0].cost }, 'avg'));
-    const canHitBack = !u.def.abilities.includes('noRetaliation') &&
-      (!e.retaliated || e.def.abilities.includes('unlimitedRetaliation'));
+    const canHitBack = c.canRetaliate(u,e);
     const taken = canHitBack ? worth(u, c.damage(e, u, {}, 'avg')) * 0.4 : 0;
-    const v = dealt - taken;
-    if (v > bs) {
-      bs = v;
-      target = e;
-      spot = spots[0];
+    for (const candidate of spots) {
+      const extra = c.breathTarget(u, e, candidate.x, candidate.y);
+      const splash = extra ? worth(extra, c.damage(u, extra, {}, 'avg')) * (extra.side === u.side ? -1.5 : 1) : 0;
+      const v = dealt - taken + splash;
+      if (v > bs) {
+        bs = v;
+        target = e;
+        spot = candidate;
+      }
+      if (!u.def.abilities.includes('breath')) break;
     }
   }
   if (target) return c.attack(u, target, spot.x, spot.y);
@@ -131,7 +134,7 @@ export function aiAct(c: Combat, a: Actor): CEvent[] {
   let bx = -1, by = -1, bd = dist(u, goal);
   for (const [i, r] of reach) {
     const x = i % CW, y = (i / CW) | 0;
-    const d = dist({ x, y }, goal) + r.cost * 0.01;
+    const d = dist({ x, y, size:u.size }, goal) + r.cost * 0.01;
     if (d < bd) {
       bd = d;
       bx = x;
@@ -139,6 +142,23 @@ export function aiAct(c: Combat, a: Actor): CEvent[] {
     }
   }
   return bx >= 0 ? c.move(u, bx, by) : c.defend(u);
+}
+
+/** Run on an isolated copy so choosing manual combat preserves mana and the opening rolls. */
+export function previewBattle(setup: BattleSetup, rng: Rng) {
+  const copy = structuredClone(setup);
+  const rolls = { ...rng };
+  const result = autoResolve(copy, rolls);
+  const mana = [copy.att.hero?.mana, copy.def.hero?.mana];
+  return {
+    result, mana,
+    accept() {
+      rng.s = rolls.s;
+      if (setup.att.hero) setup.att.hero.mana = mana[0]!;
+      if (setup.def.hero) setup.def.hero.mana = mana[1]!;
+      return result;
+    },
+  };
 }
 
 /** Plays a whole battle with the AI on both sides. */

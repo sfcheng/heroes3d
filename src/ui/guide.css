@@ -1,0 +1,23 @@
+.modal:has(.field-guide) {width:min(625px,95vw); background:linear-gradient(135deg,#202f33,#081318); border:1px solid #d4b171;}
+.modal:has(.field-guide) .modal-title {font:28px Georgia,serif; color:#ffe0a0;}
+.guide-tabs {display:flex; margin:16px 0 6px; border-bottom:1px solid #a7864c;}
+.guide-tabs button {border:0; background:none; color:#e0d5bc; font:16px Georgia,serif; cursor:pointer; padding:10px 4px; flex:1;}
+.guide-tabs button[aria-selected="true"] {background:linear-gradient(#45362124,#ad82544a); color:#ffe198; box-shadow:inset 0 -3px #ffc76d;}
+.guide-tabs button:hover {color:#ffdf97;}
+.guide-tabs button:focus-visible {outline:2px solid #ffe498;}
+.guide-page {display:flex; flex-direction:column; height:min(410px,56vh); overflow:auto; scrollbar-width:thin;}
+.guide-page .guide-row {flex:1 0 auto;}
+.guide-row {padding:13px 6px; display:flex; align-items:center; gap:14px; border-bottom:1px solid #c3ad7d33; line-height:1.4;}
+.guide-row strong {font:17px Georgia,serif; color:#ffe2a1; margin-right:auto;}
+.guide-row div {flex:1; min-width:0;}
+.guide-row div div {display:flex; gap:6px; align-items:center; margin-bottom:3px;}
+.guide-row span {color:#dccfb9; font-size:13px;}
+.guide-row kbd {color:#e6dcbf; background:#01070a80; border:1px solid #827456; border-radius:3px; font:600 12px 'Segoe UI',sans-serif; min-width:23px; padding:2px 6px; text-align:center;}
+@media(max-width:530px) {
+  .modal:has(.field-guide) {padding:12px;}
+  .guide-tabs button {font-size:13px;}
+  .guide-row {gap:9px; padding:10px 2px;}
+  .guide-row .atlas-icon {width:31px;}
+  .guide-row strong {font-size:15px;}
+  .guide-row kbd {font-size:11px; padding:2px 4px;}
+}

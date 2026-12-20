@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { Reaction } from './reaction';
+import { artifactFrame, artifactSheet } from '../art/artifacts';
 import { mask } from './effectArt';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { lerp } from '../core/util';
 import type { BipedSpec, ModelSpec, QuadSpec, WingSpec } from '../data/creatures';
 import type { HeroDef } from '../data/heroes';
-import type { FactionId, ResId, StatId } from '../game/types';
+import type { ResId, StatId } from '../game/types';
 import { atlasUV, DETAIL_MAP, DETAIL_METAL, DETAIL_NORMAL, DETAIL_ROUGH, type TexKind } from './textures';
 
 // ---------------------------------------------------------------------------
@@ -46,11 +47,13 @@ export function mat(color: number, o: MatOpts = {}): THREE.MeshStandardMaterial 
 }
 
 const geos = new Map<string, THREE.BufferGeometry>();
+const sharedGeometry = new WeakSet<THREE.BufferGeometry>();
 function geo(key: string, make: () => THREE.BufferGeometry) {
   let g = geos.get(key);
   if (!g) {
     g = make();
     geos.set(key, g);
+    sharedGeometry.add(g);
   }
   return g;
 }
@@ -796,11 +799,12 @@ function buildBiped(s: BipedSpec, parts: Parts, mounted = false): THREE.Group {
   const demon = s.head === 'horns',
     stone = s.head === 'bare',
     plate = s.head === 'helmet' || s.halo || s.heroId === 'isolde';
-  const hide: TexKind = stone ? 'crag' : plate ? 'metal' : demon && !s.robe ? 'scale' : 'cloth';
+  const tree = s.head === 'boughs';
+  const hide: TexKind = tree ? 'bark' : stone ? 'crag' : plate ? 'metal' : demon && !s.robe ? 'scale' : 'cloth';
   const trim = stone ? 0x52575e : demon ? 0xd8934c : s.heroId === 'elira' ? STEEL : BRASS;
   const hc = s.headColor ?? s.body,
     legC = s.legs ?? s.body;
-  const armor = plate ? STEEL : stone ? s.body : demon ? 0x472833 : s.heroId === 'marcus' ? 0xb89a58 : 0x693e27;
+  const armor = s.crest && !plate ? s.body : plate ? STEEL : stone ? s.body : demon ? 0x472833 : s.heroId === 'marcus' ? 0xb89a58 : 0x693e27;
   const boot = stone ? legC : plate ? 0x8996ae : demon ? 0x3e1821 : 0x503122;
   const bootTex: TexKind = stone ? 'crag' : plate ? 'metal' : 'leather';
   if (s.robe && !mounted) {
@@ -1156,6 +1160,63 @@ function buildBiped(s: BipedSpec, parts: Parts, mounted = false): THREE.Group {
   parts.head = head;
   const headScale = stone ? 1.09 : imp ? 1.28 : mounted ? 0.91 : demon ? 0.93 : 0.843;
   head.scale.setScalar(headScale);
+  if (s.crest !== undefined) {
+    // A jewelled gorget follows the torso, while the raised circlet moves with the head.
+    const metal = demon ? 0x99402c : BRASS;
+    const depth = s.robe || plate ? .145 : .137;
+    for (const d of sides) {
+      chest.add(sweep(metal,'gold',[[d*.147,.357,.05],[d*.093,.325,depth],[0,.272,depth+.012]],.014,.009));
+    }
+    chest.add(put(gem(.046,metal,{tex:'gold'}),0,.28,depth+.008),
+      put(gem(.032,s.crest,{emissive:s.crest}),0,.28,depth+.031));
+    if (['succubus','lich','angel','devil','titan'].includes(s.regalia??'')) {
+      const width = s.head==='hood'||plate ? .135 : .105;
+      for(let i=-4;i<=4;i++){
+        const a=i*.35, x=width*Math.sin(a),z=(width+.007)*Math.cos(a);
+        head.add(put(box(.052,.035,.018,metal,{tex:'gold'}),x,.069,z,0,a));
+        if(i%2===0) head.add(put(cone(.024,i===0?.112:.081,metal,5,{tex:'gold'}),x,.119,z));
+      }
+      head.add(put(gem(.021,s.crest,{emissive:s.crest}),0,.079,width+.021));
+    }
+    if(s.regalia==='priest'){
+      head.add(sculpt(IVORY,'cloth',[[.09,.118,.118],[.17,.136,.11],[.23,.094,.09],[.313,.01,.023]]));
+      head.add(put(cyl(.139,.13,.025,BRASS,16,{tex:'gold'}),0,.156,0));
+      head.add(put(gem(.03,0x2c86cf),0,.183,.117));
+    }
+    if(s.regalia==='mage'){
+      head.add(sweep(hc,'cloth',[[0,.08,0],[0,.18,0],[.012,.276,-.04],[.077,.349,-.083]],.122,.004));
+      head.add(put(gem(.023,BRASS),.079,.351,-.081));
+    }
+    if(s.regalia==='skeleton'){
+      head.add(sculpt(STEEL,'metal',[[.05,.15,.148],[.071,.119,.12],[.149,.086,.083],[.18,.008,.008]]));
+      head.add(put(cyl(.123,.126,.015,BRASS,16,{tex:'gold'}),0,.075));
+    }
+    if(s.regalia==='gremlin')for(const side of sides){
+      head.add(put(cyl(.053,.05,.041,BRASS,12,{tex:'gold'}),side*.054,.023,.109,Math.PI/2));
+      head.add(put(cyl(.038,.038,.042,0x169aa9,12,{tex:'metal'}),side*.054,.023,.114,Math.PI/2));
+    }
+    if(s.regalia==='sprite'||s.regalia==='druid'||tree)for(let j=-3;j<=3;j++){
+      const a=.42*j;
+      head.add(plume(j%2?0xd5e87e:0x4b983c,[.083*Math.sin(a),.074,.082*Math.cos(a)],
+        [.21*Math.sin(a),.212+.051*Math.cos(a*4),.12*Math.cos(a)],.043,.13));
+      head.add(put(gem(.024,j%2?hc:0xffd773),.117*Math.sin(a),.09,.113*Math.cos(a)));
+    }
+    if(s.regalia==='archer'||s.regalia==='longbow'){
+      for(let j=-1;j<=1;j++){
+        const x=-.15+j*.03;
+        chest.add(put(cyl(.008,.008,.38,WOOD,6),x,.391,-.145,0,0,.23));
+        chest.add(plume(j?BRASS:IVORY,[x-.023,.493,-.145],[x-.061,.621,-.145],.023,.14));
+      }
+      head.add(plume(s.crest,[-.105,.064,-.022],[-.149,.226,-.14],.032,.14));
+    }
+    if(s.regalia==='vampire')for(const side of sides)
+      chest.add(oval(0x9a1234,'cloth',side*.104,.439,-.098,.088,.18,.041,0,-.46*side));
+    if(s.regalia==='ghost'||s.regalia==='djinn')for(let j=0;j<2;j++)
+      chest.add(sweep(s.crest,'plain',Array.from({length:17},(_,i)=>{
+        const a=i*.26+j*Math.PI;
+        return [.262*Math.cos(a),-.31+i*.015,.204*Math.sin(a)] as Point;
+      }),.004,.012));
+  }
 
   if (stone) {
     head.add(
@@ -1593,8 +1654,8 @@ function buildBiped(s: BipedSpec, parts: Parts, mounted = false): THREE.Group {
           );
         }
     }
-    if (s.head === 'hat' || s.robe || s.heroId === 'marcus') {
-      const beard = s.head === 'hat' ? 0x69402b : demon ? 0x8d787a : 0xbab1a2;
+    if ((s.head === 'hat' || s.robe || s.heroId === 'marcus') && !['lich','ghost','gremlin'].includes(s.regalia??'')) {
+      const beard = s.regalia === 'mage' ? IVORY : s.head === 'hat' ? 0x69402b : demon ? 0x8d787a : 0xbab1a2;
       for (let i = -5; i <= 5; i++) {
         const x = i * 0.013;
         head.add(
@@ -1716,7 +1777,18 @@ function buildBiped(s: BipedSpec, parts: Parts, mounted = false): THREE.Group {
       if (mounted) hand.rotation.y = -0.45;
       addWeapon(hand, s);
     }
-    if (side > 0 && s.weapon === 'bow') {
+    if (side > 0 && s.weapon === 'bow' && s.crest) {
+      const arc = new THREE.Group();
+      hand.add(arc);
+      parts.bow = arc;
+      for (const d of sides) {
+        arc.add(sweep(BRASS, 'gold', [[0,0,0],[0,-.046,d*.13],[0,-.028,d*.243],
+          [0,.11,d*.36],[0,.123,d*.434]],.022,.009));
+        arc.add(sweep(s.body, 'cloth', [[0,-.038,d*.09],[0,-.064,d*.174],[0,-.046,d*.244]],.017,.013));
+        arc.add(put(gem(.023,s.crest),0,-.046,d*.122));
+      }
+      arc.add(put(box(.005,.005,.862,IVORY),0,.122,0));
+    } else if (side > 0 && s.weapon === 'bow') {
       const bowMesh = mesh(
         geo('bow', () => new THREE.TorusGeometry(0.24, 0.016, 4, 10, Math.PI)),
         WOOD,
@@ -1760,6 +1832,39 @@ function buildBiped(s: BipedSpec, parts: Parts, mounted = false): THREE.Group {
       shield.position.sub(elbow.position);
     }
   }
+  if (s.head === 'antlers' || tree) {
+    const wood = tree ? s.body : 0xc3905b;
+    for (const side of sides) {
+      head.add(sweep(wood, 'bark', [[side*.06,.05,0],[side*.16,.14,-.04],[side*.22,.26,-.07],
+        [side*.20,.39,-.1]], tree ? .072 : .034));
+      for (let i = 0; i < 3; i++) {
+        const x = side * (.29 + .065 * Math.sin(i * 3 + side)), y = .19 + i * .092;
+        head.add(sweep(wood, 'bark', [[side*(.14+.026*i),y-.085,-.04],[x,y,-.03],[x,y+.095,.015]], tree ? .045 : .022));
+        if (tree) {
+          head.add(oval(i === 1 ? hc : 0x7e932f, 'bark', x,y+.08,-.06,.14,.095,.17,0,side*.35));
+          for (let j=0; j<5; j++) head.add(plume(j%2 ? 0xd6b637 : hc, [x,y+.08,-.01],
+            [x+.17*Math.cos(j),y+.06+.12*Math.sin(j),.16],.052,.08));
+        }
+      }
+    }
+  }
+  if (s.head === 'skull') {
+    head.scale.setScalar(1.08);
+    for (const side of sides) {
+      head.add(oval(0x221f28,'plain',side*.046,.014,.092,.046,.042,.034),
+        put(gem(.017, s.glowEyes ?? 0x76ffde),side*.046,.014,.126));
+      for (let i=0; i<4; i++) {
+        const y = .19 + i*.047;
+        torso.add(sweep(s.skin,'plain',[[0,y,.14],[side*.092,y+.02,.112],[side*.125,y+.025,0]],.014,.01));
+      }
+    }
+    for (let i=-3; i<=3; i++) head.add(put(box(.014,.039,.023,s.skin),i*.015,-.071,.119-.002*i*i));
+  }
+  if (s.head === 'turban') {
+    for (let i=0; i<4; i++) head.add(oval(i===1 ? BRASS : IVORY, i===1 ? 'gold' : 'cloth',
+      0,.078+i*.029,-.005,.148-i*.009,.061,.15-i*.008,0,i%2 ? -.21 : .18));
+    head.add(put(gem(.038,0x24cbf6),0,.117,.146));
+  }
   if (s.wings) addWings(torso, s.wings, parts, 0.076, 0.302, -0.105);
   if (s.tail)
     g.add(
@@ -1800,7 +1905,7 @@ function spine(c: number, tex: TexKind, profile: BeastSection[], facets = 16) {
 function beastLeg(s: QuadSpec, front: boolean, side: number, h: number) {
   const p = new THREE.Group();
   const horse = s.head === 'horse',
-    wolf = s.head === 'wolf',
+    wolf = s.head === 'wolf' || s.head === 'tiger',
     dragon = s.head === 'dragon',
     talon = s.head === 'eagle' && front;
   const hide = dragon ? 'scale' : talon ? 'feather' : 'fur';
@@ -1925,7 +2030,7 @@ function beastLeg(s: QuadSpec, front: boolean, side: number, h: number) {
       ),
     );
   } else {
-    const paw = s.glowEyes ? 0x42232a : wolf ? 0xb5b2a9 : 0xc99646;
+    const paw = s.head === 'tiger' ? s.body : s.glowEyes ? 0x42232a : wolf ? 0xb5b2a9 : 0xc99646;
     p.add(oval(paw, 'fur', 0, -h + 0.04, ankle + 0.04, 0.057, 0.041, 0.069));
     for (let j = -1; j <= 1; j++) {
       const z = ankle + 0.085 - 0.009 * Math.abs(j);
@@ -2018,7 +2123,7 @@ function horseBarding(body: THREE.Group, s: QuadSpec, clothColor: number) {
 function buildQuad(s: QuadSpec, parts: Parts): THREE.Group {
   const g = new THREE.Group();
   const horse = s.head === 'horse',
-    wolf = s.head === 'wolf',
+    wolf = s.head === 'wolf' || s.head === 'tiger',
     dragon = s.head === 'dragon';
   const legH = horse ? 0.5 : wolf ? 0.31 : 0.38,
     bl = dragon ? 1.05 : wolf ? 0.7 : 0.85,
@@ -2048,12 +2153,19 @@ function buildQuad(s: QuadSpec, parts: Parts): THREE.Group {
   );
   barrel.scale.set(bw / 0.32, bh / 0.34, bl);
   body.add(barrel);
+  if (s.head === 'tiger') {
+    for (let i=-3; i<=3; i++) for (const side of sides) {
+      const z = i*.079;
+      body.add(sweep(accent,'fur',[[0,.286,z],[side*.114,.26,z+.012],[side*.181,.18,z-.026],
+        [side*.167,.077,z-.045]],.021));
+    }
+  }
   if (dragon)
     for (let i = 0; i < 9; i++) {
       const z = -0.453 + i * 0.103;
       body.add(
         sweep(
-          i % 2 ? 0x77548e : 0x543a69,
+          i % 2 ? accent : s.body,
           'scale',
           [
             [0, 0.316, z],
@@ -2064,7 +2176,17 @@ function buildQuad(s: QuadSpec, parts: Parts): THREE.Group {
         ),
       );
     }
-  if (s.armor !== undefined) horseBarding(body, s, s.armor);
+  if (s.armor !== undefined && (horse || !s.crest)) horseBarding(body, s, s.armor);
+  if (s.crest && !horse) {
+    for (const side of sides) {
+      for(let i=0;i<3;i++){
+        const x=side*(bw*.53+i*.007), y=bh*(.73-.155*i), z=bl*.26;
+        body.add(oval(s.armor??BRASS,'metal',x,y,z,.064,.074,.145-i*.021,-.27));
+        body.add(oval(BRASS,'gold',x,y-.03,z,.064,.055,.14-i*.021,-.27));
+        body.add(put(gem(.024,s.crest),x+side*.062,y,z+.024));
+      }
+    }
+  }
   for (const sx of sides)
     for (const sz of sides) {
       const { leg: p, hock } = beastLeg(s, sz > 0, sx, legH + 0.07);
@@ -2078,6 +2200,14 @@ function buildQuad(s: QuadSpec, parts: Parts): THREE.Group {
   body.add(neck);
   parts.head = neck;
   function eyes(y: number, z: number, dx: number) {
+    if(s.crest) {
+      const inset=dragon?.044:.02;
+      for (const side of sides) {
+        neck.add(sweep(BRASS,'gold',[[0,y+.041,z+inset],[side*dx,y+.056,z],[side*dx*1.18,y+.082,z-.112]],.016,.011));
+        neck.add(put(cone(.027,.143,BRASS,6,{tex:'gold'}),side*dx*.74,y+.108,z-.035,-.44,0,-side*.46));
+      }
+      neck.add(put(gem(.036,s.crest,{emissive:s.crest}),0,y+.045,z+inset+.013));
+    }
     const size = horse ? 0.76 : dragon ? 1.21 : 1;
     const irisColor = s.glowEyes ?? (horse ? 0x6f4533 : 0xe4a042);
     for (const side of sides) {
@@ -2355,7 +2485,8 @@ function buildQuad(s: QuadSpec, parts: Parts): THREE.Group {
       );
     }
   } else if (wolf) {
-    const fiend = !!s.glowEyes;
+    const fiend = s.head === 'wolf' && !!s.glowEyes;
+    if (s.head === 'tiger') neck.scale.set(1.4,1.15,.83);
     const ruff = fiend ? 0x732e23 : 0xcac5b6;
     neck.add(
       spine(
@@ -2596,7 +2727,7 @@ function buildQuad(s: QuadSpec, parts: Parts): THREE.Group {
         y = 0.035 + t * 0.36;
       neck.add(
         oval(
-          i % 2 ? 0x644570 : 0x55375d,
+          i % 2 ? accent : s.body,
           'scale',
           0,
           y,
@@ -2609,7 +2740,7 @@ function buildQuad(s: QuadSpec, parts: Parts): THREE.Group {
       );
       neck.add(
         sweep(
-          0x553a6d,
+          accent,
           'scale',
           [
             [0, y, 0.043],
@@ -2762,6 +2893,9 @@ function buildQuad(s: QuadSpec, parts: Parts): THREE.Group {
     );
     for (let i = 0; i < 5; i++)
       tail.add(put(cone(0.038, 0.123, accent, 7), 0.012 * i * i, 0.129 - 0.071 * i, -0.16 * i, -0.55));
+  } else if (s.head === 'tiger') {
+    tail.add(sweep(s.body,'fur',[[0,0,0],[.06,-.17,-.22],[.16,-.26,-.45],[.28,-.16,-.61]],.037,.022));
+    for (let i=0; i<4; i++) tail.add(oval(accent,'fur',.16+.04*i,-.26+.011*i*i,-.45-.054*i,.028,.03,.023));
   } else if (wolf) {
     const brush = spine(s.body, hide, [
       [-0.537, -0.227, 0.009, 0.011],
@@ -3043,6 +3177,10 @@ export class Rig {
 
     if (p.armR) p.armR.rotation.x = armR;
     if (p.armL) p.armL.rotation.x = armL;
+    if (p.bow) {
+      p.bow.rotation.x = -1.44 - armL;
+      p.bow.rotation.y = .23;
+    }
     if (p.riderArm) p.riderArm.rotation.x = armR;
     if (p.riderArmL) p.riderArmL.rotation.x = this.state === 'cast' ? armL : -0.5;
     if (p.legL) {
@@ -3079,9 +3217,10 @@ export class Rig {
 const SKIN = 0xe0b090;
 
 export function heroSpec(def: HeroDef, color: number): QuadSpec {
-  const haven = def.faction === 'haven';
-  const mystic = def.id === 'marcus' || def.id === 'xhara';
-  const scout = def.id === 'elira';
+  const inferno = def.faction === 'inferno', undead = def.faction === 'necropolis';
+  const haven = !inferno && !undead;
+  const mystic = def.faction === 'academy' || ['sorcery','wisdom'].includes(def.skill) || def.id === 'marcus';
+  const scout = def.faction === 'sylvan' || def.skill === 'logistics';
   const hair = def.id === 'isolde';
   const bulk = ['vorgath', 'malzeth'].includes(def.id)
     ? 1.22
@@ -3093,9 +3232,9 @@ export function heroSpec(def: HeroDef, color: number): QuadSpec {
     scale: 1,
     head: 'horse',
     body: haven ? (scout ? 0x995539 : hair ? 0x81879a : 0xe8e4dc) : 0x38242a,
-    accent: haven ? 0xb0a890 : 0xff6a00,
-    flameMane: !haven,
-    glowEyes: haven ? undefined : 0xff9a2a,
+    accent: undead ? 0x7cdad5 : haven ? 0xb0a890 : 0xff6a00,
+    flameMane: inferno,
+    glowEyes: undead ? 0x7dffdc : haven ? undefined : 0xff9a2a,
     armor: def.colors[0],
     banner: color,
     rider: {
@@ -3103,12 +3242,14 @@ export function heroSpec(def: HeroDef, color: number): QuadSpec {
       scale: 0.85,
       body: def.colors[0],
       legs: 0x4a4a52,
-      skin: haven ? SKIN : def.id === 'xhara' ? 0xbd746d : def.id === 'nyssa' ? 0xb64435 : 0x92352e,
-      head: !haven ? 'horns' : hair ? 'hair' : scout || mystic ? 'hood' : 'helmet',
+      skin: undead ? 0xd8cadf : def.id === 'azul' ? 0x619ad7 : def.faction === 'academy' ? 0xbb7952 :
+        haven ? SKIN : def.id === 'xhara' ? 0xbd746d : def.id === 'nyssa' ? 0xb64435 : 0x92352e,
+      head: inferno ? 'horns' : hair ? 'hair' : def.id === 'azul' || def.id === 'farid' ? 'turban' :
+        def.id === 'orren' ? 'antlers' : scout || mystic || undead ? 'hood' : 'helmet',
       bulk,
       heroId: def.id,
-      headColor: scout ? 0x365d43 : def.colors[1],
-      weapon: mystic ? 'staff' : def.id === 'nyssa' ? 'whip' : 'sword',
+      headColor: undead || scout || def.faction === 'academy' ? def.colors[0] : def.colors[1],
+      weapon: mystic ? 'staff' : undead ? 'scythe' : def.id === 'nyssa' ? 'whip' : 'sword',
       glowEyes: haven ? undefined : def.colors[1],
       weaponColor: mystic ? def.colors[1] : undefined,
       shield: !mystic && (haven || def.id === 'malzeth') ? def.colors[0] : undefined,
@@ -3413,6 +3554,7 @@ export function resourceModel(res: ResId): THREE.Object3D {
   if (!model) {
     model = bake(resourceParts(res));
     pickups.set(res, model);
+    sharedGeometry.add(model.geometry);
   }
   const group = new THREE.Group();
   const shade = put(
@@ -3644,7 +3786,11 @@ let chestTemplate: THREE.Group | undefined;
 let glintMaterial: THREE.SpriteMaterial | undefined;
 export function chestModel(open = false): THREE.Object3D {
   const out = new THREE.Group();
-  out.add(open ? buildChest(true) : (chestTemplate ??= buildChest(false)).clone());
+  if (!open && !chestTemplate) {
+    chestTemplate = buildChest(false);
+    chestTemplate.traverse(o => { if (o instanceof THREE.Mesh) sharedGeometry.add(o.geometry); });
+  }
+  out.add(open ? buildChest(true) : chestTemplate!.clone());
   const shade = put(
     new THREE.Mesh(
       geo('shade', () => new THREE.PlaneGeometry(1, 1)),
@@ -4140,6 +4286,17 @@ function gemPond(g: THREE.Group, out: THREE.Group) {
   };
 }
 
+/** Release the unique baked parts of map sites. Rigs and towns have their
+ * own lifecycle. Shared primitives and pickup templates span campaigns. */
+export function disposeScenery(root: THREE.Object3D) {
+  root.traverse(o => {
+    if (o instanceof THREE.Mesh && !sharedGeometry.has(o.geometry)) o.geometry.dispose();
+  });
+  // Mine flags are tinted per instance. Other scenery materials are shared.
+  root.userData.flag?.material.dispose();
+  root.userData.vortex?.dispose();
+}
+
 export function mineModel(res: ResId): THREE.Group {
   const g = new THREE.Group(),
     out = new THREE.Group();
@@ -4183,25 +4340,133 @@ export function mineModel(res: ResId): THREE.Group {
   return out;
 }
 
-export function artifactModel(): THREE.Group {
+const artifactMaterials = new Map<string, THREE.SpriteMaterial>();
+
+function artifactMaterial(id: string) {
+  const cached = artifactMaterials.get(id);
+  if (cached) return cached;
+  const { x, y, size } = artifactFrame(id);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 192;
+  const ctx = canvas.getContext('2d')!;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.shadowColor = '#ffba36';
+  ctx.shadowBlur = 14;
+  ctx.drawImage(artifactSheet, x, y, size, size, 21, 21, 150, 150);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const material = new THREE.SpriteMaterial({ map, depthWrite: false, toneMapped: false });
+  artifactMaterials.set(id, material);
+  return material;
+}
+
+export function artifactModel(id: string): THREE.Group {
   const out = new THREE.Group();
   const g = new THREE.Group();
-  g.add(put(cyl(0.16, 0.2, 0.18, 0x8a8a92, 8), 0, 0.09, 0));
-  g.add(put(cyl(0.2, 0.2, 0.04, 0x6a6a72, 8), 0, 0.2, 0));
+  g.add(put(cyl(.25,.32,.12,0x46404a,8),0,.05,0));
+  g.add(put(cyl(.254,.26,.035,BRASS,8),0,.119,0));
+  g.add(put(cyl(.21,.22,.09,0x50485c,8),0,.177,0));
+  g.add(put(cyl(.29,.24,.067,BRASS,8),0,.25,0));
+  g.add(put(cyl(.25,.25,.021,0x52222b,8),0,.289,0));
   out.add(bake(g));
-  const jewel = put(gem(0.15, 0xffd84a, { emissive: 0xffb020 }), 0, 0.55, 0);
-  out.add(jewel);
+  const relic = new THREE.Sprite(artifactMaterial(id));
+  relic.scale.setScalar(.91);
+  relic.position.y = .86;
+  out.add(relic);
   out.userData.anim = (t: number) => {
-    jewel.rotation.y = t * 1.5;
-    jewel.position.y = 0.55 + Math.sin(t * 2) * 0.05;
+    relic.position.y = .86 + Math.sin(t * 2) * .04;
   };
   return out;
 }
 
-const STAT_COLORS: Record<StatId, number> = { atk: 0xff5040, def: 0x4080ff, sp: 0xc050ff, kn: 0x40e0d0 };
+function swordPeak() {
+  const g = new THREE.Group();
+  g.add(put(rock(0.34, 0x635963, 4), 0, 0.09, 0));
+  for (let i = 0; i < 11; i++) {
+    const a = i * Math.PI * 2 / 11;
+    g.add(put(rock(0.09 + (i % 3) * 0.034, i % 2 ? 0x918479 : 0x554856, i % 5),
+      0.34 * Math.sin(a), 0.035, 0.32 * Math.cos(a), 0, a));
+  }
+  for (const s of sides) {
+    const standard = put(new THREE.Group(), s * 0.29, 0, -0.16, 0, 0, -s * 0.085);
+    standard.add(put(cyl(0.014, 0.022, 0.86, WOOD), 0, 0.43));
+    standard.add(put(gem(0.044, BRASS), 0, 0.88));
+    standard.add(put(cyl(0.012, 0.012, 0.29, BRASS), 0, 0.81, 0, 0, 0, Math.PI / 2));
+    const cloth = (u: number, v: number): Point => [
+      (u - 0.5) * 0.25, 0.81 - (0.51 - 0.2 * Math.abs(u - 0.5)) * v,
+      0.02 + 0.027 * Math.sin(10 * u + v) + 0.06 * v * v,
+    ];
+    standard.add(mesh(patch(16, 8, cloth), 0xe51e25, { tex: 'cloth' }));
+    standard.add(mesh(patch(16, 1, (u,v) => {
+      const [x,y,z] = cloth(u, 0.86 + v * 0.065);
+      return [x,y,z + 0.004];
+    }), BRASS, { tex: 'gold' }));
+    g.add(standard);
+  }
+  const sword = put(new THREE.Group(), 0, 0, 0.04, -0.14);
+  sword.add(sculpt(0xeaf6ff, 'metal', [[0.19,0.048,0.025],[0.8,0.095,0.048],[0.91,0.082,0.042]], 4));
+  sword.add(put(cyl(0.043, 0.048, 0.31, 0x582729, 12, {tex:'leather'}), 0, 1.055));
+  for (let i = 0; i < 6; i++)
+    sword.add(put(cyl(0.049, 0.049, 0.014, BRASS), 0, 0.96 + i * 0.044, 0, 0, 0, 0.16));
+  for (const s of sides) {
+    sword.add(sweep(BRASS, 'gold', [[0,0.91,0],[s*0.17,0.89,0],[s*0.31,0.82,0]], 0.064, 0.026));
+    sword.add(put(gem(0.049, BRASS), s*0.31, 0.82));
+    sword.add(put(gem(0.059, 0xed1926), 0, 0.91, s*0.067));
+  }
+  sword.add(put(gem(0.095, BRASS), 0, 0.91), put(gem(0.081, BRASS), 0, 1.22));
+  g.add(sword);
+  return bake(g);
+}
+
+function shieldBastion() {
+  const g = new THREE.Group();
+  const stone = { tex: 'stone' } as const;
+  g.add(put(cyl(0.39, 0.47, 0.18, 0x766f69, 24, stone), 0, 0.07));
+  g.add(put(cyl(0.35, 0.37, 0.56, 0x625953, 24, stone), 0, 0.4));
+  for (let row = 0; row < 5; row++) {
+    for (let i = 0; i < 12; i++) {
+      const a = (i + (row % 2) / 2) * Math.PI / 6;
+      const r = 0.36 - row * 0.005;
+      const tint = [0xaaa69a,0xd1c5ad,0xbeb7a6][(i + row) % 3];
+      g.add(put(box(0.2, 0.101, 0.081, tint, stone), r*Math.sin(a), 0.2 + row*0.11, r*Math.cos(a), 0, a));
+    }
+  }
+  g.add(put(cyl(0.455, 0.38, 0.096, 0xada594, 24, stone), 0, 0.73));
+  g.add(put(cyl(0.46, 0.46, 0.052, 0xe4d7b9, 24, stone), 0, 0.8));
+  g.add(put(cyl(0.34, 0.34, 0.02, 0x665449, 24, {tex:'wood'}), 0, 0.82));
+  for (let i = 0; i < 10; i++) {
+    const a = i * Math.PI / 5;
+    g.add(put(box(0.153, 0.16, 0.123, 0xd3c9af, stone), 0.39*Math.sin(a), 0.9, 0.39*Math.cos(a), 0, a));
+  }
+  for (let i = 0; i < 4; i++) {
+    const face = put(new THREE.Group(), 0, 0, 0, 0, i*Math.PI/2);
+    const shield = put(new THREE.Group(), 0, 0.54, 0.42, -0.23);
+    for (const inset of [false, true]) {
+      const k = inset ? 0.85 : 1;
+      shield.add(mesh(patch(12,12,(u,v) => {
+        const x = (u-0.5)*2;
+        return [x*0.233*k*Math.sqrt(1-(1-v)**3), (v-0.5)*0.56*k,
+          (inset ? 0.012 : 0) + 0.065*(1-x*x*k*k)];
+      }), inset ? 0x1553cc : BRASS, {tex: inset ? 'metal' : 'gold'}));
+    }
+    shield.add(put(box(0.046,0.345,0.018,BRASS),0,0,0.082));
+    shield.add(put(box(0.27,0.045,0.018,BRASS),0,0.061,0.082));
+    shield.add(put(gem(0.052,IVORY),0,0.061,0.092));
+    face.add(shield);
+    g.add(face);
+  }
+  return bake(g);
+}
+
+const STAT_COLORS = { sp: 0xc050ff, kn: 0x40e0d0 };
 
 export function statStoneModel(stat: StatId): THREE.Group {
   const out = new THREE.Group();
+  if (stat === 'atk' || stat === 'def') {
+    out.add(stat === 'atk' ? swordPeak() : shieldBastion());
+    out.rotation.y = 0.26;
+    return out;
+  }
   const g = new THREE.Group();
   g.add(put(box(0.4, 0.08, 0.4, 0x4a4a52), 0, 0.04, 0));
   g.add(put(cyl(0.09, 0.16, 0.85, 0x5a5a66, 4), 0, 0.5, 0, 0, Math.PI / 4));
@@ -4262,47 +4527,102 @@ export function windmillModel(): THREE.Group {
   return out;
 }
 
-/** Only attach the active mesh so the hidden town cannot intercept map clicks. */
-export class TownModel extends THREE.Group {
-  private exterior?: THREE.Mesh;
-  private courtyard?: THREE.Mesh;
-
-  constructor(
-    private faction: FactionId,
-    private buildings: string[],
-    private color: number,
-  ) {
-    super();
+/** Small fantasy siege cart outside the attacker's deployment area. */
+export function siegeCart(color: number) {
+  const g = new THREE.Group();
+  const timber = 0x774424, rim = 0x453a34, gold = 0xe1ab4c;
+  for (const s of [-1,1]) {
+    g.add(put(box(1.48,0.19,0.18,timber),0,0.34,s*0.33));
+    g.add(put(box(0.15,0.8,0.14,timber),0.24,0.76,s*0.33,0,0,-0.16));
+    g.add(put(box(0.15,0.91,0.14,timber),0,0.72,s*0.33,0,0,-0.68));
+    g.add(put(box(0.24,0.38,0.04,color),0.18,0.64,s*0.45));
+    g.add(put(box(0.1,0.1,0.05,gold),0.18,0.64,s*0.46,0,0,Math.PI/4));
+    for (const x of [-0.47,0.47]) {
+      g.add(put(cyl(0.3,0.3,0.13,rim,16),x,0.3,s*0.49,Math.PI/2));
+      g.add(put(cyl(0.24,0.24,0.15,0x9d6236,16),x,0.3,s*0.49,Math.PI/2));
+      for (let i=0;i<4;i++) g.add(put(box(0.44,0.04,0.04,timber),x,0.3,s*0.57,0,0,i*Math.PI/4));
+      g.add(put(ball(0.075,gold),x,0.3,s*0.59));
+    }
   }
-
-  showInterior(inside: boolean) {
-    const view = inside
-      ? (this.courtyard ??= townInterior(this.faction, this.buildings, this.color))
-      : (this.exterior ??= castleExterior(this.faction, this.buildings, this.color));
-    if (this.children[0] !== view) this.clear().add(view);
-  }
-
-  dispose() {
-    this.exterior?.geometry.dispose();
-    this.courtyard?.geometry.dispose();
-  }
+  g.add(put(box(1.66,0.14,0.18,timber),-0.04,0.96,0,0,0,0.48));
+  g.add(put(cyl(0.27,0.16,0.18,rim,10),-0.73,0.69));
+  g.add(put(ball(0.21,0x625950),-0.73,0.86));
+  g.add(put(box(0.24,0.38,0.36,rim),0.64,1.23));
+  return bake(g);
 }
 
-/** Enclosed keep for the adventure map. The entrance faces +Z, on the same
- * three by two footprint as the courtyard. */
-function castleExterior(faction: FactionId, buildings: string[], color: number) {
+export function moatBanks() {
   const g = new THREE.Group();
-  const haven = faction === 'haven';
-  const pale = haven ? 0xefe2c5 : 0x98837b;
-  const wall = haven ? 0xc6baa4 : 0x645254;
-  const base = haven ? 0x827865 : 0x392f36;
-  const roof = haven ? 0x2852a2 : 0x951f1a;
-  const eaves = haven ? 0x263351 : 0x2e1620;
-  const light = haven ? 0xffda77 : 0xff6b1b;
+  for (const side of [-1,1]) {
+    for (let i=0;i<16;i++) {
+      g.add(put(box(0.14,0.085,0.245,i%3 ? 0x897e6a : 0xafa58d,{tex:'stone'}),side*0.44,0.01,i/4-1.875));
+      const ripple = 0.05+0.18*Math.sin(i*13);
+      g.add(put(box(0.014,0.01,0.11,0x71aaa7),side*(0.15+ripple),0.014,i/4-1.875));
+    }
+    g.add(put(box(0.79,0.085,0.09,0x918678),0,0.01,side*1.95));
+  }
+  return bake(g);
+}
+
+/** Independently destructible two-cell stretch of the town perimeter. */
+export function siegeSection(gate: boolean, tier: number, banner: number, tower: boolean) {
+  const group = new THREE.Group();
+  const stone = { tex: 'stone' } as const;
+  const wood = { tex: 'wood' } as const;
+  const ashlar = [0x95897a, 0xb6a995, 0xa69988, 0x918a81];
+  const trim = 0xd9c7a6, iron = 0x433e38;
+  if (gate || !tier) {
+    for (let i = 0; i < 14; i++) {
+      const z = (i - 6.5) / 7;
+      const height = gate ? 1.1 - 0.23*z*z : 0.78 + 0.06*Math.cos(i*3);
+      group.add(put(box(0.21,height,0.137,i%2 ? 0x794423 : 0x945933,wood),0,height/2,z));
+      if (!gate) group.add(put(cone(0.094,0.19,0xc19362,5,wood),0,height+0.09,z));
+    }
+    for (const y of [0.24,0.65]) {
+      group.add(put(box(0.26,0.075,1.97,iron),0,y));
+      for (let i=-4;i<=4;i++) group.add(put(box(0.28,0.034,0.034,0xe4af59),0,y,i*0.21));
+    }
+    if (gate) for (const z of [-0.9,0.9]) {
+      group.add(put(box(0.49,1.25,0.22,ashlar[1],stone),0,0.625,z));
+      group.add(put(box(0.55,0.11,0.28,trim,stone),0,1.26,z));
+      group.add(put(cone(0.24,0.38,banner,4),0,1.5,z));
+    }
+  } else {
+    for (let row=0;row<5;row++) {
+      for (let i=0;i<5;i++) {
+        const z = (i-2)*0.4;
+        group.add(put(box(0.54-row*0.027,0.165,0.394,ashlar[(row*3+i)%4],stone),0,0.086+row*0.17,z));
+      }
+    }
+    group.add(put(box(0.58,0.085,1.99,trim,stone),0,0.87));
+    for (let i=-2;i<=2;i++) group.add(put(box(0.49,0.21,0.24,ashlar[1],stone),0,1,i*0.4));
+    if (tower) {
+      group.add(put(cyl(0.43,0.49,1.52,ashlar[2],12,stone),0,0.76));
+      for (const h of [0.23,1.43,1.58]) group.add(put(cyl(0.53,0.51,0.09,trim,12,stone),0,h));
+      for (let i=0;i<8;i++) {
+        const a = i*Math.PI/4;
+        group.add(put(box(0.09,0.53,0.09,iron),0.4*Math.sin(a),1.8,0.4*Math.cos(a)));
+      }
+      group.add(put(cone(0.64,0.78,banner,8),0,2.43));
+      group.add(put(cone(0.09,0.38,0xe9b446,8),0,2.89));
+    } else {
+      for (const side of [-1,1]) {
+        group.add(put(box(0.06,0.58,0.35,banner),side*0.28,0.58));
+        group.add(put(box(0.08,0.14,0.14,0xffd264),side*0.29,0.61,0,Math.PI/4));
+      }
+    }
+  }
+  return bake(group);
+}
+
+export { box, cyl, cone, gem, ball, put, oval, sweep, mesh, rock };
+
+export function havenExterior(buildings: string[], color: number, tier: number) {
+  const g = new THREE.Group();
+  const pale = 0xefe2c5, wall = 0xc6baa4, base = 0x827865, roof = 0x2852a2, eaves = 0x263351, light = 0xffda77;
   const stone: MatOpts = { tex: 'stone' };
   const gold: MatOpts = { tex: 'gold' };
   const has = (id: string) => buildings.includes(id);
-  const tier = has('castle') ? 3 : has('citadel') ? 2 : has('fort') ? 1 : 0;
   const hall = has('hall4') ? 3 : has('hall3') ? 2 : has('hall2') ? 1 : 0;
 
   function masonry(x: number, y: number, z: number, w: number, h: number, d: number, tint = wall) {
@@ -4312,7 +4632,7 @@ function castleExterior(faction: FactionId, buildings: string[], color: number) 
   function spire(x: number, z: number, h: number, r: number, pointed = true) {
     const tower = put(new THREE.Group(), x, 0, z);
     g.add(tower);
-    const n = haven ? 16 : 8;
+    const n = 16;
     const band = (y: number, top: number, bottom: number, height: number, tint: number, tex: TexKind = 'stone') =>
       tower.add(put(cyl(r * top, r * bottom, height, tint, n, { tex }), 0, y, 0));
     band(h / 2, 1, 1, h, wall);
@@ -4327,18 +4647,26 @@ function castleExterior(faction: FactionId, buildings: string[], color: number) 
       face.add(put(box(r * 0.49, 0.132, r * 0.37, wall, stone), 0, h + 0.045, r * 1.026));
       face.add(put(box(r * 0.54, 0.027, r * 0.41, pale, stone), 0, h + 0.119, r * 1.026));
       face.add(put(box(0.048, 0.17, 0.025, 0x251d1b, { tex: 'plain' }), 0, h - 0.308, r));
+      face.add(put(box(0.078, 0.032, 0.054, pale, stone), 0, h - 0.395, r));
+      face.add(put(box(r * 0.32, 0.094, 0.061, wall, stone), 0, h - 0.14, r * 1.102, 0.33));
       if (i % 2 === 0) face.add(put(box(0.019, 0.115, 0.01, light, { tex: 'plain' }), 0, h - 0.302, r + 0.014));
     }
     if (!pointed) return;
-    const rise = r * (haven ? 2.43 : 3);
+    const rise = r * 2.43;
     band(h + 0.064, 1.02, 1.25, 0.12, eaves, 'roof');
     band(h + 0.126, 1.06, 1.07, 0.025, BRASS, 'gold');
     tower.add(put(cone(r * 1.08, rise, roof, n, { tex: 'roof' }), 0, h + 0.134 + rise / 2, 0));
+    for (const t of [0.28, 0.58]) {
+      const width = 1.08 * (1 - t);
+      band(h + 0.134 + rise * t, width, width + 0.11, 0.032, eaves, 'roof');
+    }
+    band(h + 0.104 + rise, 0.045, 0.19, 0.086, BRASS, 'gold');
     tower.add(put(gem(0.043, BRASS, gold), 0, h + 0.135 + rise, 0));
+    tower.add(put(cone(0.023, 0.131, BRASS, 8, gold), 0, h + 0.201 + rise, 0));
   }
 
   // A stepped plinth, continuous curtain walls and a roof over the lower hall.
-  const rampart = 0.64 + tier * 0.055;
+  const rampart = [0.56, 0.74, 0.81, 0.88][tier];
   masonry(0, 0.02, 0, 2.85, 0.22, 1.83, base);
   masonry(0, rampart / 2, 0, 2.68, rampart, 1.68);
   masonry(0, 0.155, 0, 2.76, 0.063, 1.75, pale);
@@ -4348,10 +4676,12 @@ function castleExterior(faction: FactionId, buildings: string[], color: number) 
   lowerRoof.geometry.rotateY(Math.PI / 4).scale(1, 1, 0.6);
   g.add(put(lowerRoof, 0, rampart + 0.19, 0));
   for (const s of sides) {
-    for (let i = -5; i <= 5; i++) masonry(i * 0.216, rampart + 0.056, s * 0.823, 0.129, 0.128, 0.132, pale);
-    for (let i = -3; i <= 3; i++) masonry(s * 1.326, rampart + 0.056, i * 0.203, 0.13, 0.128, 0.125, pale);
-    spire(s * 1.21, 0.659, rampart + 0.326, 0.233, tier >= 2);
-    spire(s * 1.21, -0.659, 1.194 + 0.06 * tier, 0.21);
+    if (tier) {
+      for (let i = -5; i <= 5; i++) masonry(i * 0.216, rampart + 0.056, s * 0.823, 0.129, 0.128, 0.132, pale);
+      for (let i = -3; i <= 3; i++) masonry(s * 1.326, rampart + 0.056, i * 0.203, 0.13, 0.128, 0.125, pale);
+      spire(s * 1.18, 0.659, tier === 3 ? 1.67 : rampart + 0.326, tier === 3 ? 0.272 : 0.233, tier >= 2);
+    }
+    spire(s * 1.17, -0.659, [1.04, 1.27, 1.73, 2.06][tier], tier >= 2 ? 0.26 : 0.21);
     for (const z of [-0.33, 0, 0.33]) {
       masonry(s * 1.342, 0.37, z, 0.025, 0.167, 0.043, 0x271f23);
       masonry(s * 1.356, 0.369, z, 0.009, 0.102, 0.02, light);
@@ -4359,7 +4689,7 @@ function castleExterior(faction: FactionId, buildings: string[], color: number) 
   }
 
   // Tall central keep with a ridge, flanking turrets and a flying standard.
-  const top = 1.382 + hall * 0.093 + tier * 0.031;
+  const top = 1.32 + hall * 0.093 + [0, 0.09, 0.36, 0.65][tier];
   masonry(0, top / 2, -0.232, 1.38, top, 0.994);
   masonry(0, top - 0.352, -0.232, 1.415, 0.048, 1.03, pale);
   masonry(0, top - 0.043, -0.232, 1.46, 0.09, 1.067, pale);
@@ -4368,12 +4698,30 @@ function castleExterior(faction: FactionId, buildings: string[], color: number) 
       const z = -0.232 + s * 0.503;
       masonry(i * 0.179, top - 0.203, z, 0.081, 0.188, 0.024, eaves);
       masonry(i * 0.179, top - 0.209, z + s * 0.014, 0.044, 0.14, 0.016, light);
+      masonry(i * 0.179, top - 0.177, z + s * 0.025, 0.061, 0.016, 0.013, eaves);
+      masonry(i * 0.179, top - 0.305, z + s * 0.012, 0.117, 0.024, 0.058, pale);
     }
-    spire(s * 0.628, -0.539, top + 0.208, 0.168);
+    for (const z of [-0.2, -0.01, 0.18]) {
+      masonry(s * 0.691, top - 0.201, z, 0.024, 0.185, 0.082, eaves);
+      masonry(s * 0.706, top - 0.207, z, 0.016, 0.142, 0.044, light);
+    }
+    if (tier || hall > 0) spire(s * 0.628, -0.539, top + 0.208, 0.168);
+    if (tier === 3) spire(s * 0.644, 0.235, top - 0.068, 0.176);
   }
   const crown = cyl(0.336, 0.865, 0.518, roof, 4, { tex: 'roof' });
   crown.geometry.rotateY(Math.PI / 4).scale(1.25, 1, 0.94);
   g.add(put(crown, 0, top + 0.253, -0.232));
+  for (const s of sides) {
+    for (const t of sides) {
+      g.add(sweep(BRASS, 'gold', [
+        [s * 0.765, top, -0.232 + t * 0.575],
+        [s * 0.53, top + 0.26, -0.232 + t * 0.401],
+        [s * 0.296, top + 0.514, -0.232 + t * 0.223],
+      ], 0.023, 0.016));
+    }
+    g.add(put(box(1.534, 0.032, 0.035, BRASS, gold), 0, top - 0.003, -0.232 + s * 0.574));
+    g.add(put(box(0.035, 0.032, 1.163, BRASS, gold), s * 0.765, top - 0.003, -0.232));
+  }
   masonry(0, top + 0.526, -0.232, 0.63, 0.052, 0.478, eaves);
   g.add(put(cyl(0.014, 0.02, 0.55, BRASS, 8, gold), 0, top + 0.799, -0.232));
   g.add(put(gem(0.043, BRASS, gold), 0, top + 1.077, -0.232));
@@ -4397,6 +4745,8 @@ function castleExterior(faction: FactionId, buildings: string[], color: number) 
   // Closed arched gate, dressed arch stones and two heraldic banners.
   masonry(0, 0.442, 0.813, 0.773, 0.886, 0.281);
   masonry(0, 0.884, 0.813, 0.806, 0.073, 0.324, pale);
+  g.add(put(cyl(0.085, 0.085, 0.038, BRASS, 12, gold), 0, 0.777, 0.966, Math.PI / 2));
+  g.add(put(box(0.082, 0.082, 0.041, color, { tex: 'cloth' }), 0, 0.777, 0.978, 0, 0, Math.PI / 4));
   for (let i = -2; i <= 2; i++) masonry(i * 0.173, 0.97, 0.89, 0.108, 0.128, 0.171, pale);
   g.add(put(box(0.446, 0.395, 0.043, 0x4d2d1f, { tex: 'wood' }), 0, 0.195, 0.962));
   g.add(put(cyl(0.223, 0.223, 0.041, 0x4d2d1f, 24, { tex: 'wood' }), 0, 0.39, 0.962, Math.PI / 2));
@@ -4421,239 +4771,13 @@ function castleExterior(faction: FactionId, buildings: string[], color: number) 
   for (const y of [0.156, 0.355]) g.add(put(box(0.443, 0.031, 0.018, BRASS, gold), 0, y, 0.997));
   for (const s of sides) {
     masonry(s * 0.265, 0.195, 0.984, 0.096, 0.39, 0.083, pale);
-    spire(s * 0.449, 0.795, 1.01 + tier * 0.049, 0.138);
+    spire(s * 0.449, 0.795, 1.01 + tier * 0.102, 0.138);
     const x = s * 0.796;
     g.add(put(box(0.233, 0.426, 0.028, color, { tex: 'cloth' }), x, rampart - 0.18, 0.91));
     g.add(put(box(0.278, 0.035, 0.048, BRASS, gold), x, rampart + 0.043, 0.91));
     g.add(put(box(0.09, 0.09, 0.02, BRASS, gold), x, rampart - 0.136, 0.93, 0, 0, Math.PI / 4));
   }
-  return bake(g);
-}
-
-/** The individual buildings are only visible from inside the town. */
-function townInterior(faction: FactionId, buildings: string[], color: number) {
-  const g = new THREE.Group();
-  const P =
-    faction === 'haven'
-      ? { stone: 0xd4cdbd, roof: 0x2f55b5, wood: 0x8a6a42, glow: 0xfff0a0, ground: 0x9a8a62 }
-      : { stone: 0x4f3d3d, roof: 0x9a1c12, wood: 0x3a2a26, glow: 0xff6a1a, ground: 0x5a4038 };
-  const has = (id: string) => buildings.includes(id);
-  g.add(put(box(2.96, 0.16, 1.96, P.ground, { tex: 'crag' }), 0, -0.048, 0));
-  // Broken courses at the edge of the courtyard and a paved path to the hall.
-  for (let i = 0; i < 6; i++)
-    for (let j = 0; j < 4; j++) {
-      const shade = 0.83 + 0.12 * Math.sin(i * 2.7 + j * 8);
-      const c = new THREE.Color(P.ground).multiplyScalar(shade).getHex();
-      g.add(put(box(0.5, 0.018, 0.5, c, { tex: 'crag' }), i * 0.5 - 1.25, 0.041, j * 0.5 - 0.75));
-    }
-  for (let i = 0; i < 10; i++)
-    for (const side of sides)
-      g.add(put(box(0.184, 0.027, 0.102, P.stone, { tex: 'stone' }), side * 0.095, 0.056, i * 0.108 + 0.042));
-
-  const stone: MatOpts = { tex: 'stone' };
-  const roof: MatOpts = { tex: 'roof' };
-  const tower = (x: number, z: number, h: number, r = 0.2) => {
-    g.add(put(cyl(r, r * 1.15, h, P.stone, 12, stone), x, h / 2, z));
-    g.add(put(cyl(r * 1.35, r * 1.35, 0.07, P.stone, 12, stone), x, h * 0.72, z));
-    g.add(put(cyl(r * 1.28, r * 1.28, 0.08, P.stone, 12, stone), x, h, z));
-    g.add(put(cone(r * 1.35, r * 2.2, P.roof, 12, roof), x, h + r * 1.15, z));
-    g.add(put(cyl(r * 1.39, r * 1.28, 0.026, 0xc79c58, 12, { tex: 'gold' }), x, h + 0.022, z));
-    g.add(put(gem(r * 0.22, BRASS, { tex: 'gold' }), x, h + r * 2.24, z));
-    for (let j = 0; j < 5; j++) {
-      const a = j * 1.257;
-      g.add(
-        put(
-          box(r * 0.27, h * 0.22, 0.021, doorC, { tex: 'plain' }),
-          x + r * 1.03 * Math.sin(a),
-          h * 0.535,
-          z + r * 1.03 * Math.cos(a),
-          0,
-          a,
-        ),
-      );
-    }
-    for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * Math.PI * 2 + 0.2;
-      g.add(
-        put(box(r * 0.42, 0.1, r * 0.32, P.stone, stone), x + Math.cos(a) * r * 0.95, h + 0.05, z + Math.sin(a) * r * 0.95),
-      );
-    }
-  };
-  const found = faction === 'haven' ? 0xb7ad96 : 0x3a2e2e;
-  const doorC = faction === 'haven' ? 0x5c3e24 : 0x241814;
-  const wood: MatOpts = { tex: 'wood' };
-  const house = (x: number, z: number, w: number, h: number, d: number, roofC = P.roof) => {
-    const top = h + 0.04;
-    g.add(put(box(w + 0.06, 0.06, d + 0.06, found, stone), x, 0.03, z));
-    g.add(put(box(w, h, d, P.stone, stone), x, h / 2 + 0.04, z));
-    for (const sx of [-1, 1]) {
-      for (const sz of [-1, 1]) {
-        g.add(put(box(0.03, h, 0.03, P.wood, wood), x + sx * (w / 2 + 0.012), h / 2 + 0.04, z + sz * (d / 2 + 0.012)));
-      }
-    }
-    g.add(put(box(w + 0.04, 0.035, 0.03, P.wood, wood), x, top * 0.55, z + d / 2 + 0.012));
-    g.add(put(box(w + 0.12, 0.04, d + 0.12, P.wood, wood), x, top, z));
-    g.add(put(cone(Math.max(w, d) * 0.78, h * 0.85, roofC, 4, roof), x, top + h * 0.42, z, 0, Math.PI / 4));
-    g.add(put(ball(Math.min(0.04, w * 0.09), 0xe2c044, { tex: 'gold' }), x, top + h * 0.9, z));
-    const ch = Math.max(0.16, h * 0.55);
-    const cw = Math.max(0.06, w * 0.16),
-      cd = Math.max(0.06, d * 0.18);
-    g.add(put(box(cw, ch, cd, P.stone, stone), x + w * 0.26, top + ch * 0.32, z - d * 0.12));
-    g.add(put(box(cw + 0.03, 0.03, cd + 0.03, found, stone), x + w * 0.26, top + ch * 0.66, z - d * 0.12));
-    if (w > 0.34) {
-      g.add(put(box(w * 0.34, h * 0.58, 0.03, P.wood, wood), x, h * 0.32, z + d / 2 + 0.012));
-      g.add(put(box(w * 0.24, h * 0.48, 0.02, doorC, wood), x, h * 0.3, z + d / 2 + 0.026));
-      g.add(put(ball(0.015, 0xe2c044, { tex: 'gold' }), x + w * 0.07, h * 0.32, z + d / 2 + 0.04));
-      g.add(put(box(w * 0.46, 0.04, 0.1, found, stone), x, 0.06, z + d / 2 + 0.07));
-      g.add(put(box(w * 0.34, 0.03, 0.07, P.stone, stone), x, 0.09, z + d / 2 + 0.05));
-      for (const s of [-1, 1]) {
-        const wx = x + s * w * 0.26;
-        g.add(put(box(w * 0.2, h * 0.26, 0.03, P.wood, wood), wx, h * 0.66, z + d / 2 + 0.012));
-        g.add(put(box(w * 0.12, h * 0.16, 0.02, P.glow, { emissive: P.glow }), wx, h * 0.66, z + d / 2 + 0.028));
-        g.add(put(box(w * 0.22, 0.025, 0.04, P.wood, wood), wx, h * 0.52, z + d / 2 + 0.03));
-      }
-      if (w > 0.55) {
-        g.add(put(box(0.02, h * 0.42, 0.02, P.wood, wood), x + w * 0.4, h * 0.24, z + d / 2 + 0.03));
-        g.add(put(ball(0.035, P.glow, { emissive: P.glow }), x + w * 0.4, h * 0.48, z + d / 2 + 0.03));
-        g.add(put(box(w * 0.22, h * 0.2, 0.16, P.stone, stone), x, top + h * 0.2, z + d * 0.16));
-        g.add(put(box(w * 0.1, h * 0.1, 0.02, P.glow, { emissive: P.glow }), x, top + h * 0.2, z + d * 0.24));
-      }
-    } else {
-      g.add(put(box(w * 0.46, h * 0.42, 0.02, doorC, wood), x, h * 0.28, z + d / 2));
-      g.add(put(box(w * 0.28, h * 0.16, 0.02, P.glow, { emissive: P.glow }), x, h * 0.64, z + d / 2));
-    }
-  };
-
-  // walls
-  const stoneWalls = has('fort');
-  const wh = stoneWalls ? 0.46 : 0.2,
-    wc = stoneWalls ? P.stone : P.wood,
-    wt = stoneWalls ? 0.13 : 0.06;
-  const wall: MatOpts = { tex: stoneWalls ? 'stone' : 'wood' };
-  g.add(put(box(3.0, wh, wt, wc, wall), 0, wh / 2, -0.95));
-  for (const x of [-1.45, 1.45]) g.add(put(box(wt, wh, 2.0, wc, wall), x, wh / 2, 0));
-  for (const x of [-0.93, 0.93]) g.add(put(box(1.14, wh, wt, wc, wall), x, wh / 2, 0.95));
-  if (stoneWalls) {
-    for (let i = -6; i <= 6; i++) g.add(put(box(0.12, 0.14, wt + 0.04, P.stone, stone), i * 0.22, wh + 0.07, -0.95));
-    for (const x of [-1.45, 1.45]) {
-      for (let i = -3; i <= 3; i++) g.add(put(box(wt + 0.04, 0.14, 0.12, P.stone, stone), x, wh + 0.07, i * 0.22));
-    }
-    for (const [x, z] of [
-      [-1.45, -0.95],
-      [1.45, -0.95],
-      [-1.45, 0.95],
-      [1.45, 0.95],
-    ])
-      tower(x, z, 0.8, 0.17);
-    for (const x of [-0.36, 0.36]) g.add(put(box(0.14, 0.72, 0.2, P.stone, stone), x, 0.36, 0.95));
-    g.add(put(box(0.9, 0.14, 0.22, P.stone, stone), 0, 0.72, 0.95));
-    g.add(put(box(0.34, 0.4, 0.04, P.wood, { tex: 'wood' }), 0, 0.2, 0.98));
-  } else {
-    // Log palisade and bannered gate. Stone towers replace them at fort level.
-    const post = (x: number, z: number, i: number) => {
-      const h = 0.24 + 0.038 * Math.cos(i * 3.7);
-      g.add(put(cyl(0.042, 0.054, h, 0x956139, 7, { tex: 'bark' }), x, h * 0.5, z));
-      g.add(put(cone(0.043, 0.073, 0xc69354, 7, { tex: 'wood' }), x, h + 0.033, z));
-    };
-    for (let i = 0; i <= 30; i++) {
-      const x = i * 0.096 - 0.144 * 10;
-      post(x, -0.95, i);
-      if (Math.abs(x) > 0.37) post(x, 0.95, i);
-    }
-    for (const side of sides) {
-      for (let i = 1; i < 20; i++) post(side * 1.45, -0.95 + i * 0.095, i);
-      tower(side * 1.427, -0.945, 0.556, 0.118);
-      tower(side * 1.427, 0.945, 0.461, 0.112);
-      const x = side * 0.38;
-      g.add(put(box(0.16, 0.51, 0.17, P.stone, stone), x, 0.255, 0.93));
-      g.add(put(cone(0.173, 0.23, P.roof, 4, roof), x, 0.614, 0.93, 0, Math.PI / 4));
-      g.add(put(box(0.109, 0.247, 0.017, color, { tex: 'cloth' }), x, 0.342, 1.024));
-      g.add(put(gem(0.041, BRASS, { tex: 'gold' }), x, 0.355, 1.041));
-      // Cargo, spare lumber and small outbuildings occupy unused plots.
-      for (let k = 0; k < 4; k++) {
-        const z = -0.75 + k * 0.115;
-        g.add(put(cyl(0.05, 0.047, 0.142, k % 2 ? 0x835c37 : 0x9b7446, 9, { tex: 'bark' }), side * 1.276, 0.113, z));
-      }
-    }
-  }
-
-  // town hall, growing with each upgrade
-  const lvl = has('hall4') ? 4 : has('hall3') ? 3 : has('hall2') ? 2 : 1;
-  house(0, -0.38, 0.7 + lvl * 0.1, 0.38 + lvl * 0.1, 0.56);
-  for (const side of sides) tower(side * (0.339 + lvl * 0.046), -0.46, 0.64 + lvl * 0.11, 0.12);
-  if (lvl >= 3) tower(0, -0.38, 1.0 + lvl * 0.12, 0.16);
-  g.add(put(cyl(0.012, 0.012, 0.5, 0x4a3a2a, 4), 0.3, 1.25, -0.38));
-  g.add(
-    put(
-      mesh(
-        patch(16, 5, (u, v) => [
-          u * (0.4 - 0.106 * Math.sin(Math.PI * v)),
-          0.211 * v - 0.039 * u,
-          u * 0.063 * Math.sin(u * 8 + v),
-        ]),
-        color,
-        { tex: 'cloth', double: true },
-      ),
-      0.3,
-      1.302,
-      -0.38,
-    ),
-  );
-  g.add(put(gem(0.03, BRASS, { tex: 'gold' }), 0.3, 1.532, -0.38));
-  g.add(put(cyl(0.012, 0.012, 0.9, 0x4a3a2a, 4), 0.3, 0.6, -0.38));
-
-  if (has('citadel')) tower(-0.8, -0.6, 1.25, 0.24);
-  if (has('castle')) tower(0.8, -0.6, 1.45, 0.24);
-  if (has('tavern')) house(-1.05, 0.5, 0.42, 0.26, 0.36, 0x8a5a2a);
-  if (!has('market')) {
-    for (let i = 0; i < 2; i++) house(0.923 + i * 0.243, 0.56 - i * 0.185, 0.18, 0.19 + 0.072 * i, 0.2, 0x954e34);
-  }
-  if (!has('guild1') && !has('castle')) house(0.91, -0.46, 0.26, 0.327, 0.29);
-  if (!has('dwell4') && !has('citadel')) house(-0.93, -0.47, 0.286, 0.278, 0.257, 0x734636);
-  if (has('market')) {
-    g.add(put(box(0.42, 0.05, 0.3, P.wood), 1.02, 0.2, 0.55));
-    for (const [dx, dz] of [
-      [-0.2, -0.14],
-      [0.2, -0.14],
-      [-0.2, 0.14],
-      [0.2, 0.14],
-    ])
-      g.add(put(box(0.03, 0.45, 0.03, P.wood), 1.02 + dx, 0.22, 0.55 + dz));
-    g.add(put(box(0.5, 0.04, 0.38, 0xd04a3a), 1.02, 0.46, 0.55, 0.15));
-  }
-  const guild = has('guild3') ? 3 : has('guild2') ? 2 : has('guild1') ? 1 : 0;
-  if (guild) {
-    const h = 0.6 + guild * 0.3;
-    g.add(put(cyl(0.11, 0.15, h, P.stone, 6), 1.12, h / 2, -0.5));
-    g.add(put(ball(0.11, faction === 'haven' ? 0x9fd0ff : 0xff7ad0), 1.12, h + 0.12, -0.5));
-  }
-  const spots: [number, number][] = [
-    [-0.52, 0.5],
-    [0.52, 0.5],
-    [-1.08, -0.02],
-    [-1.12, -0.55],
-    [0.78, 0.02],
-    [-0.68, 0.0],
-    [1.12, 0.05],
-  ];
-  const roofs = [0x8a6a42, 0x3e7a3a, 0x8a8e96, 0xc9973f, 0xe8e0c8, 0x7a2a8a, 0xffe680];
-  spots.forEach(([x, z], i) => {
-    if (!has(`dwell${i + 1}`)) return;
-    const s = 0.22 + i * 0.022;
-    if (i === 3 || i === 6) {
-      g.add(put(cyl(s * 0.45, s * 0.6, 0.6 + i * 0.07, P.stone, 6), x, 0.3 + i * 0.035, z));
-      g.add(put(ball(s * 0.5, faction === 'haven' ? roofs[i] : P.glow), x, 0.68 + i * 0.07, z));
-    } else
-      house(
-        x,
-        z,
-        s,
-        s * 0.9,
-        s,
-        faction === 'haven' ? roofs[i] : [0x6a1a12, 0x8a3a1a, 0x3a2a26, 0, 0x2a1a2a, 0x5a1050, 0][i],
-      );
-  });
-  return bake(g);
+  return g;
 }
 
 export function treeGeometry(kind: number) {
@@ -4716,6 +4840,44 @@ export function shoreStones(): THREE.BufferGeometry {
   });
 }
 
+/** Fractured basalt has broad slabs and broken faces, with smaller chips
+ * collected at the base. The lowest variant is scattered over open ground. */
+export function basaltGeometry(variant: number) {
+  return geo('basalt-' + variant, () => {
+    const g = new THREE.Group();
+    const shard = geo('basalt-shard', () => {
+      const stone = new THREE.DodecahedronGeometry(1);
+      const p = stone.attributes.position;
+      for (let i=0; i<p.count; i++) {
+        const x=p.getX(i), y=p.getY(i), z=p.getZ(i);
+        p.setXYZ(i, x+.17*y, Math.min(y,.59+.23*x-.21*z), z+.09*x);
+      }
+      stone.computeVertexNormals();
+      return stone;
+    });
+    const colors = [0x554f51, 0x706563, 0x49474b, 0x71615a, 0x5c5959];
+    const piece = (i: number, x: number, z: number, width: number, height: number, depth: number) => {
+      const rock = mesh(shard, colors[(i+variant)%colors.length], { tex:'crag' }, width, height, depth);
+      g.add(put(rock, x, height*.35, z, .16*Math.sin(i), i*.92, -.21+.13*Math.cos(i)));
+    };
+    if (variant === 0) {
+      piece(0, -.06, 0, .12, .058, .083);
+      piece(1, .07, .04, .072, .05, .045);
+    } else {
+      piece(0, -.12, -.07, .27, variant === 1 ? .55 : .3, .25);
+      piece(1, .13, .04, .18, variant === 1 ? .29 : .42, .27);
+      piece(2, -.15, .18, .25, .17, .15);
+      piece(3, .22, -.13, .26, .14, .13);
+    }
+    for (let i=0; i<9; i++) {
+      const r = (variant ? .33 : .13) + .067*Math.cos(i*6.87);
+      const s = (variant ? .085 : .034) * (1+.49*Math.sin(i*7.9));
+      piece(i+4, r*Math.sin(i*2.4), r*Math.cos(i*2.4), s, s*.7, s*.87);
+    }
+    return bake(g).geometry;
+  });
+}
+
 export function rockGeometry(): THREE.BufferGeometry {
   return geo('boulders', () => {
     const g = new THREE.Group();
@@ -4730,5 +4892,193 @@ export function rockGeometry(): THREE.BufferGeometry {
   });
 }
 
+/** Clinker hull and a billowing, two-tone square sail. The bow faces local +Z. */
+export function sailingShip(color: number) {
+  return new THREE.Mesh(geo('ship-'+color, () => {
+    const g=new THREE.Group();
+    for(let i=0;i<6;i++){
+      const y=.024+i*.054;
+      g.add(sculpt(i===5?BRASS:i%2?0x784022:0x512618,'wood',
+        [[y-.065,.103+i*.028,.38+i*.036],[y,.139+i*.028,.43+i*.036]],18));
+    }
+    g.add(sculpt(0xcd9353,'wood',[[.29,.25,.56],[.306,.252,.565]],18));
+    g.add(put(cyl(.017,.033,1.28,WOOD),0,.86,0));
+    g.add(put(cyl(.017,.023,.96,WOOD),0,1.28,0,0,0,Math.PI/2));
+    g.add(put(cyl(.017,.026,.62,WOOD),0,.39,.555,1.27));
+    for(const s of sides) {
+      g.add(sweep(0xb99870,'cloth',[[0,1.42,0],[s*.132,.87,-.24],[s*.19,.312,-.39]],.009,.011));
+      g.add(sweep(BRASS,'gold',[[0,.32,-.59],[s*.27,.31,0],[0,.375,.65]],.021,.018));
+      g.add(put(box(.12,.14,.18,WOOD),s*.11,.374,-.31));
+    }
+    for(let n=0;n<7;n++) g.add(mesh(patch(3,12,(u,v)=>{
+      const a=(u+n)/7-.5;
+      return [a*(.85-.18*v),1.28-.725*v+.16*a*a*v,.04+.235*Math.sin(v*2.85)*(1-a*a)];
+    }), n===0||n===6||n===3 ? color : IVORY, {tex:'cloth'}));
+    g.add(mesh(patch(10,3,(u,v)=>[.052*Math.sin(u*7),1.49-.156*v-.06*u,-.4*u+.085*Math.sin(v*Math.PI)*u]),color,{tex:'cloth'}));
+    return bake(g).geometry;
+  }),BAKED);
+}
+
+export function harborModel() {
+  const dock=new THREE.Group();
+  for(let n=0;n<9;n++) dock.add(put(box(.71,.065,.104,n%2?0xad7641:0x885731,{tex:'wood'}),0,.038,n*.11-.38));
+  for(const s of sides) for(const z of [-.34,.38]){
+    dock.add(put(cyl(.05,.064,.74,WOOD),.32*s,-.11,z));
+    dock.add(put(cyl(.056,.056,.064,BRASS),.32*s,.197,z));
+  }
+  const out=new THREE.Group();
+  out.add(bake(dock));
+  return out;
+}
+
+/** The lower landing has a recessed arch and a level apron. A returning
+ * hero can stand in front of the gate without clipping through its steps. */
+export function caveGate() {
+  const frame = new THREE.Group(), gate = new THREE.Group();
+  const stone = { tex:'stone' } as const;
+  const brass = { tex:'gold' } as const;
+  const glow = { emissive:0x983fff };
+  for (let i=0;i<3;i++) {
+    frame.add(put(cyl(.73-.071*i,.79-.07*i,.12,0x554f62+i*0x0d0c0b,12,stone),0,-.31+i*.12,-.044));
+  }
+  const back = -.53;
+  for (const s of sides) {
+    const x=s*.566;
+    frame.add(put(box(.37,.32,.45,0x544d5e,stone),x,.05,back));
+    frame.add(put(cyl(.102,.157,1.07,0x9f93a1,9,stone),x,.68,back));
+    for (const y of [.19,.29,.94,1.06]) {
+      frame.add(put(cyl(.182,.18,.067,BRASS,9,brass),x,y,back));
+    }
+    frame.add(put(box(.28,.22,.32,0x5a526b,stone),x,.98,back));
+    frame.add(put(cone(.16,.44,0x697281,7,stone),x,1.31,back));
+    for (const y of [.41,.59,.77]) {
+      frame.add(put(box(.028,.12,.028,BRASS,brass),x,y,back+.136));
+    }
+    frame.add(put(cyl(.11,.066,.135,BRASS,7,brass),x,.256,back+.22));
+    const light = gem(.078,0xc8a4ff,glow);
+    light.scale.y=1.82;
+    gate.add(put(light,x,.401,back+.22));
+  }
+  for(let i=-7;i<=7;i++) {
+    const a=i*Math.PI/15;
+    const y=.91+.58*Math.cos(a), x=.58*Math.sin(a);
+    frame.add(put(box(.123,.27,.32,i===0?BRASS:i%2?0x827891:0xb1a5a7,stone),x,y,back,0,0,-a));
+    frame.add(put(box(.115,.033,.038,BRASS,brass),x-.083*Math.sin(a),y-.083*Math.cos(a),back+.17,0,0,-a));
+    if(i%2===0) gate.add(put(gem(i===0?.071:.028,0xcfbbff,glow),x,y,back+.168));
+  }
+  frame.add(put(box(.88,.95,.09,0x221338),0,.43,back));
+  frame.add(oval(0x241435,'stone',0,.894,back,.459,.478,.075));
+  gate.add(bake(frame));
+  const magic = new THREE.Group();
+  for (let i=0;i<3;i++) {
+    const loop = mesh(new THREE.TorusGeometry(.362-.086*i,.012,5,36),0xb17bf7,glow);
+    loop.scale.y=1.39;
+    magic.add(loop);
+  }
+  gate.add(put(magic,0,.734,back+.09));
+  gate.userData.anim = (time: number) => magic.scale.setScalar(.96+.043*Math.sin(time*2.4));
+  return gate;
+}
+
+export function passageModel() {
+  const out=new THREE.Group(), g=new THREE.Group();
+  for(let i=0;i<4;i++) g.add(put(box(.9-i*.06,.09,.28,0x958b99,{tex:'stone'}),0,.045+i*.08,.39-.16*i));
+  for(const s of sides) {
+    for(let i=0;i<5;i++) g.add(put(box(.205,.146,.31,i%2?0x706076:0xa197ab,{tex:'stone'}),s*.37,.08+i*.15,-.13));
+    for(const y of [.24,.74]) g.add(put(box(.25,.055,.36,BRASS),s*.37,y,-.13));
+    out.add(put(gem(.067,0xc765ff,{emissive:0xb548ff}),s*.37,.53,.052));
+  }
+  for(let i=0;i<11;i++){
+    const a=(i-5)*Math.PI/11;
+    g.add(put(box(.118,.218,.31,i===5?BRASS:0xada2b3,{tex:'stone'}),.37*Math.sin(a),.75+.37*Math.cos(a),-.13,0,0,-a));
+  }
+  g.add(put(box(.56,.72,.09,0x1a0928),0,.52,-.22));
+  g.add(oval(0x260f38,'stone',0,.73,-.22,.308,.322,.07));
+  out.add(bake(g));
+  for(let i=0;i<3;i++){
+    const portal=put(mesh(new THREE.TorusGeometry(.22-i*.072,.013,6,24),0x994ede,{emissive:0x9c39ff}),0,.656,-.08);
+    portal.scale.y=1.38;
+    out.add(portal);
+  }
+  return out;
+}
+
+export function battleDeck(width:number, depth:number, colors:number[]) {
+  const g=new THREE.Group();
+  const plank={tex:'wood'} as const;
+  g.add(put(box(width+5,.74,depth+1,0x482b20,plank),width/2,-.45,depth/2));
+  for(let j=0;j<(depth+1)*3;j++) {
+    const z=(j+.5)/3-.5;
+    let left=-2.5;
+    while (left<width+2.5) {
+      const length=Math.min(width+2.5-left,left===-2.5 ? 1+j%4 : 4);
+      g.add(put(box(length-.016,.09,.325,[0xb27946,0xa26a3d,0x986039][(j+Math.floor(left+3))%3],plank),left+length*.5,-.048,z));
+      left+=length;
+    }
+  }
+  for(const z of [-.45,depth+.45]) {
+    for(let x=-2;x<=width+2;x++) {
+      g.add(put(cyl(.067,.084,.49,WOOD,8,plank),x,.21,z));
+      g.add(put(cyl(.075,.075,.065,BRASS),x,.435,z));
+    }
+    g.add(put(box(width+5,.072,.08,0x6f3e1f,plank),width/2,.36,z));
+  }
+  for(const [i,x] of [-2.39,width+2.39].entries()){
+    g.add(put(box(.2,.62,depth+1,0x704323,plank),x,.15,depth/2));
+    g.add(put(box(.22,.08,depth+1,BRASS),x,.48,depth/2));
+    for(const z of [.4,depth-1]){
+      g.add(put(cyl(.063,.11,2.8,WOOD),x,1.4,z));
+      g.add(put(gem(.125,BRASS),x,2.84,z));
+      g.add(put(mesh(patch(12,6,(u,v)=>[(i?1:-1)*u*1.3,-v*.68+.1*Math.sin(u*6),.2*Math.sin(7*u+v)]),colors[i],{tex:'cloth'}),x,2.7,z));
+      g.add(put(cyl(.32,.33,.83,0x905027,12,plank),x+(i?-.49:.49),.42,z));
+      for(const y of [.17,.7]) g.add(put(cyl(.344,.344,.075,0x393a39),x+(i?-.49:.49),y,z));
+    }
+  }
+  return bake(g);
+}
+
+/** Underground counterpart of the weekly resource mill. */
+export function foundryModel() {
+  const g = new THREE.Group(), out = new THREE.Group(), wheel = new THREE.Group();
+  const iron = 0x3c373e, copper = 0xb76436, stone = {tex:'stone'} as const;
+  const fire = {emissive:0xff4507};
+  g.add(put(cyl(.54,.62,.19,0x4b4452,10,stone),0,.035,0));
+  g.add(put(cyl(.31,.43,.56,0x736168,12,stone),0,.41,0));
+  for (const y of [.14,.62,.72]) {
+    const r = y>.5 ? .365 : .46;
+    g.add(put(cyl(r,r,.06,iron,12),0,y,0));
+    g.add(put(cyl(r+.006,r+.006,.014,BRASS,12),0,y+.02,0));
+  }
+  for (const side of sides) {
+    const x = side*.32, h = side>0 ? 1.28 : 1.04;
+    g.add(put(cyl(.089,.145,h,copper,9),x,h*.5,-.15));
+    for (const y of [.41,.74,h-.11,h]) g.add(put(cyl(.14,.14,.068,iron,10),x,y,-.15));
+    out.add(put(cyl(.094,.094,.018,0xffba43,12,fire),x,h+.039,-.15));
+    g.add(put(box(.095,.47,.18,iron),side*.198,.33,.365));
+  }
+  g.add(put(cone(.394,.28,0x40827b,10,{tex:'metal'}),0,.87,0));
+  g.add(put(gem(.085,BRASS),0,1.037,0));
+  out.add(put(box(.292,.31,.074,0xff971d,fire),0,.296,.399));
+  for (let i=-4;i<=4;i++) {
+    const a=i*Math.PI/9;
+    g.add(put(box(.068,.112,.13,i%2?BRASS:copper),.18*Math.sin(a),.377+.18*Math.cos(a),.419,0,0,-a));
+    if (i%2===0) g.add(put(box(.017,.33,.023,iron),i*.032,.3,.45));
+  }
+  g.add(put(box(.37,.084,.26,iron),0,.137,.498));
+  out.add(put(box(.22,.018,.24,0xff9414,fire),0,.186,.498));
+  wheel.add(mesh(new THREE.TorusGeometry(.188,.031,6,18),copper));
+  wheel.add(put(cyl(.065,.065,.1,BRASS,10),0,0,0,Math.PI/2));
+  for (let i=0;i<12;i++) {
+    const a=i*Math.PI/6;
+    wheel.add(put(box(.044,.068,.044,BRASS),.21*Math.sin(a),.21*Math.cos(a),0,0,0,-a));
+    if (i%2===0) wheel.add(put(box(.024,.18,.021,iron),.09*Math.sin(a),.09*Math.cos(a),0,0,0,-a));
+  }
+  const gear = put(bake(wheel),.385,.424,.247);
+  out.add(gear,bake(g));
+  out.userData.anim = (time: number) => { gear.rotation.z=time*.53; };
+  return out;
+}
+
 export const BAKED_MATERIAL = BAKED;
+export { patch, BRASS, WOOD };
 export { RES_COLORS };

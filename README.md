@@ -1,0 +1,91 @@
+# Realms of Valor
+
+A single-player fantasy strategy game for desktop browsers. Choose a starting hero from five factions, build towns, explore ten maps and fight up to three computer rivals. The larger maps add ships, islands and underground passages.
+
+## Run locally
+
+Use Node.js 22.12 or newer in the Node 22 series, or a compatible newer Node release. Use a browser with WebGL 2 enabled. From the project root run
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the local address printed by Vite. The in-game guide is available from the title screen or with **F1** or **?** during play.
+
+## Play
+
+| Action | Control |
+| --- | --- |
+| Plan a route | Click a destination |
+| Travel or cancel | Click again or press **M** to travel. **Backspace** cancels |
+| Inspect a unit or upgrade | Right-click its icon or focus it and press **Shift+F10** |
+| Open hero, town, spellbook or kingdom | **H**, **T**, **B**, **K** |
+| Cycle or center heroes | **N**, **C** |
+| View the other map level | **U** on two-level maps |
+| End day | **E** |
+| Quick save on the adventure map | **Ctrl+S** or **⌘S** |
+| Arrange a formation | Select a friendly stack and a highlighted square. Arrow keys fine-tune a focused stack |
+| Wait, defend, cast or automate in battle | **W**, **D**, **S**, **A** |
+| Open the menu or close a panel | **Escape** |
+
+New Game shows starting troop ranges in gold. Select a portrait to inspect its base stats. During battle, hover an initiative portrait to see the stack's current stats. The Kingdom screen tracks campaign totals.
+
+The Settings panel controls graphics, battle speed, rival movement, first-day tips, master volume and town music. Try Performance on devices that struggle with detailed shadows.
+
+## Elite troops
+
+Each faction has seven dwelling upgrades. Open a dwelling or the main hall and select **Upgrade**. Each project uses the town’s construction for the day. Right-click the icon, use **Shift+F10** or choose **ⓘ** to compare ranks.
+
+Bring a hero to the gate or station one inside. In the upgraded dwelling, choose the standard or elite portrait. Both ranks draw on the same weekly supply. **Recruit all** uses the selected ranks, defaulting to elite where available.
+
+Once the matching dwelling is upgraded, click the **gold chevrons** on a troop portrait in either town army row, or choose **Upgrade** in the dwelling. Set the quantity and confirm the gold difference. Garrison troops can train without a hero. Training leaves the dwelling’s stock intact. A partial upgrade needs a free army slot or a matching elite stack. A whole stack can upgrade in place. Existing campaigns can use these upgrades.
+
+## Along the road
+
+Each starting region has a striped **Marketplace** and two **habitats**. Visit the stalls to trade without building a town market. Hire archers, wolves, sprites, griffins or golems directly into a visiting hero’s army. Each habitat offers one creature type. All players share its stock, which increases every week.
+
+**Dimension Doors** marked ↔ in blue allow return trips. Amber → marks a one-way entrance and ⇥ marks its exit. Select an entrance, then click again or press **M**. Crossing costs one movement point. Both ends must be clear of other heroes. After both ends are explored, the route planner can include the shortcut automatically.
+
+Start a new game to generate these sites. Existing campaigns keep their map layouts.
+
+Entering a town plays its faction’s theme. On the map, the selected hero hears nearby shores, mines, sawmills and markets. At sea, listen for the rigging and the wake.
+
+### Underground routes
+
+Start **Hollow Crown** to explore the flooded caldera or **Frostfire** to cross the ice galleries and volcanic rifts. Select a violet arch to travel through it. **U** changes the view while your hero stays in place. The underground pools and lava block travel. Look for dry crossings that link the galleries. Foundries provide the same weekly resource reward as surface windmills.
+
+Existing saves keep their original routes and sites with updated rendering. Start a new campaign for the redesigned geography.
+
+## Saves
+
+The game autosaves after each completed day. Quick save and Save and quit also update the current checkpoint. **Load Game** lists up to two earlier automatic checkpoints when storage allows. **Continue** falls back to a valid backup if the current checkpoint is damaged.
+
+Named slots, preferences and fastest victories live in the current browser profile and site origin. To move a campaign or keep an independent backup, use **Save game → Download file** and later **Load Game → Load file**. Browsing and exporting existing saves works without initializing the 3D renderer. The JSON file contains the campaign, selected hero and route destinations. Older version 1 saves start tracking totals on the day they resume.
+
+## Build and verify
+
+```sh
+npm run typecheck
+npm run smoke
+npm run build
+npm run preview
+```
+
+Publish the entire generated `dist/` directory at the root of a static site. Include the hashed assets and the `sfx/` and `music/` folders. Serve the site over HTTP or HTTPS. For a source-based Vite build use the lockfile, build command `npm run build` and output directory `dist`. The game uses bundled local artwork and sound. No generation credentials are needed to build or play.
+
+The original town scores can be rendered offline with `python scripts/town-score.py` using NumPy, SciPy and FFmpeg. Running `node scripts/generate-sfx.mjs` lists missing effects. Adding `--generate` requests missing clips from ElevenLabs and consumes credits. Keep `ELEVENLABS_API_KEY` in the shell environment.
+
+## Campaign diagnostics
+
+```sh
+npm run playtest -- river 84 0
+npm run playtest -- all 84 0
+npm run playtest -- all 84 all
+```
+
+The arguments select a map ID, a turn limit and a zero-based hero index within each faction. See `MAPS` in [mapgen.ts](src/game/mapgen.ts) for IDs. The first example runs 15 starts, the second 150 and the third 1,500. The last can take many minutes. Use `npm run --silent playtest` when redirecting the output to a JSON Lines file.
+
+The test drives the player seat with the AI planner, checks weekly save round trips and emits a row per campaign. A null winner means the limit was reached. A campaign that completes 84 turns can report the start of day 85. The `idle` field counts the longest consecutive run of unchanged hero positions. The `quiet` field counts days since the last detected change to town owners, object count or hero experience at the end of the run.
+
+See [the playtest review](REVIEW.md) for findings and remaining release risks, [art notes](src/art/README.md) for asset details and [the UI guide](AGENTS.md) for interaction conventions.

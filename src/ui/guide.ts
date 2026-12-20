@@ -1,0 +1,191 @@
+import { BOAT_COST } from '../game/rules';
+import { buildingIcon, mineIcon, spellIcon, upgradeIcon } from './illustrations';
+import { dialog, h } from './dialog';
+import './guide.css';
+
+const pages = {
+  Adventure: [
+    [
+      upgradeIcon('leadership'),
+      'Win the realm',
+      'Eliminate every rival. Capture a town within seven days if you lose your last one.',
+    ],
+    [
+      upgradeIcon('logistics'),
+      'Plan a route',
+      'Click a destination, then click again to travel. Roads cost less movement.',
+      'M',
+      'Space',
+    ],
+    [
+      upgradeIcon('wisdom'),
+      'Inspect',
+      'Right-click a stack, site or upgrade for details. Use Shift + F10 on a focused icon.',
+    ],
+    [
+      upgradeIcon('luck'),
+      'Meet an ally',
+      'Travel to a friendly hero to exchange troops. Use the portraits to switch heroes.',
+      'N',
+    ],
+    [
+      mineIcon('gold'),
+      'End turn',
+      'Rivals move, then your heroes recover movement and your kingdom collects income.',
+      'E',
+      'Enter',
+    ],
+  ],
+  Towns: [
+    [buildingIcon('haven', 'hall1'), 'Build', 'Open the main hall. Each town can build one structure per day.', 'T'],
+    [
+      buildingIcon('haven', 'dwell1'),
+      'Recruit',
+      'Visit a dwelling with a hero in town or at its gate. New recruits arrive weekly.',
+    ],
+    [buildingIcon('haven', 'tavern'), 'Hire', 'Leave the gate open to welcome a hero from the tavern.'],
+    [buildingIcon('haven','dwell2Plus'), 'Upgrade', 'Improve a dwelling, then use the gold chevrons on a town stack to pay the difference and upgrade troops.'],
+    [
+      buildingIcon('haven', 'guild1'),
+      'Learn magic',
+      'Visiting heroes learn guild spells and replenish mana. View known spells on the map.',
+      'B',
+    ],
+    [
+      buildingIcon('haven', 'market'),
+      'Trade',
+      'Exchange goods at the market. Check your daily income and forces in Kingdom.',
+      'K',
+    ],
+  ],
+  Battle: [
+    [
+      upgradeIcon('leadership'),
+      'Formation',
+      'Select a stack, then a gold tile. Arrow keys adjust a focused stack. Large creatures occupy four tiles.',
+    ],
+    [
+      upgradeIcon('offense'),
+      'Strike',
+      'Click an enemy to attack. Approach from different sides to choose your melee angle.',
+    ],
+    [
+      upgradeIcon('archery'),
+      'Shoot',
+      'Beyond six tiles ranged damage is halved unless the shooter has True aim.',
+    ],
+    [spellIcon('book'), 'Cast', 'On your hero’s turn, choose a spell and its target. Escape cancels aiming.', 'S'],
+    [
+      upgradeIcon('defense'),
+      'Wait or defend',
+      'Wait once to act at the end of the round. Defend grants 30% more defense.',
+      'W',
+      'D',
+    ],
+    [
+      upgradeIcon('luck'),
+      'Auto combat',
+      'Toggle automatic play. A quick battle preview costs nothing until you accept.',
+      'A',
+    ],
+  ],
+  Travel: [
+    [buildingIcon('haven', 'market'), 'Roadside markets', 'Visit the striped stalls to exchange resources.'],
+    [buildingIcon('haven', 'dwell2'), 'Habitats', 'Recruit with gold and resources. Stock is shared and grows weekly.'],
+    [upgradeIcon('sorcery'), 'Dimension Doors', 'Blue ↔ goes both ways. Amber → goes one way. Click twice to enter.'],
+    [
+      mineIcon('wood'),
+      'Launch',
+      'Build at a harbor for ' +
+        BOAT_COST.wood +
+        ' wood and ' +
+        BOAT_COST.gold.toLocaleString('en-US') +
+        ' gold. Select open water to set sail.',
+    ],
+    [upgradeIcon('logistics'), 'Land', 'Choose an empty, walkable shore. Your boat stays moored beside it.'],
+    [
+      mineIcon('crystal'),
+      'Underground',
+      'Use violet passages to cross levels. Switch the map view without moving.',
+      'U',
+    ],
+    [
+      upgradeIcon('wisdom'),
+      'Explore',
+      'Pan with WASD, the arrow keys or middle drag. Zoom with the wheel. Right-drag to rotate.',
+    ],
+    [
+      buildingIcon('haven', 'hall2'),
+      'Town camera',
+      'Drag to orbit, Shift-drag to pan and wheel or pinch to zoom. Reset the view with Home.',
+    ],
+  ],
+  Keys: [
+    [upgradeIcon('leadership'), 'Hero', 'Open hero sheet · Center camera · Next hero', 'H', 'C', 'N'],
+    [upgradeIcon('logistics'), 'Route', 'Follow route · Cancel route', 'M', 'Backspace'],
+    [upgradeIcon('sorcery'), 'Rotate', 'Adventure map · Battlefield', 'Q / R', 'Q / E'],
+    [
+      buildingIcon('haven', 'hall3'),
+      'Save',
+      'Quick save on the map. Two earlier autosaves are kept when space allows.',
+      'Ctrl / ⌘ + S',
+    ],
+    [spellIcon('book'), 'Menu', 'Save by name, download a file or load a game. Open this guide with ? or F1.', 'Esc'],
+  ],
+};
+export type GuidePage = keyof typeof pages;
+
+export function showControls(initial: GuidePage = 'Adventure') {
+  const guide = h('div', 'field-guide');
+  const tabs = h('div', 'guide-tabs');
+  tabs.setAttribute('role', 'tablist');
+  tabs.setAttribute('aria-label', 'How to play');
+  const content = h('div', 'guide-page');
+  content.setAttribute('role', 'tabpanel');
+  content.id = 'guide-page';
+  const keys = Object.keys(pages) as GuidePage[];
+  const buttons = keys.map((key, i) => {
+    const b = h('button', '', key);
+    b.setAttribute('role', 'tab');
+    b.id = 'guide-' + key;
+    b.setAttribute('aria-controls', content.id);
+    b.onclick = () => select(key);
+    b.onkeydown = (e) => {
+      const step = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+      if (!step) return;
+      e.preventDefault();
+      select(keys[(i + step + keys.length) % keys.length]);
+    };
+    tabs.append(b);
+    return b;
+  });
+  function select(page: GuidePage) {
+    buttons.forEach((button, i) => {
+      const active = keys[i] === page;
+      button.setAttribute('aria-selected', String(active));
+      button.tabIndex = active ? 0 : -1;
+      if (active) button.focus({ preventScroll: true });
+    });
+    content.setAttribute('aria-labelledby', 'guide-' + page);
+    content.replaceChildren(
+      ...pages[page].map(([icon, label, explanation, ...shortcuts]) => {
+        const row = h('div', 'guide-row', icon);
+        const details = h('div');
+        const heading = h('div', '', '<strong>' + label + '</strong>');
+        for (const key of shortcuts) heading.append(h('kbd', '', key));
+        details.append(heading, h('span', '', explanation));
+        row.append(details);
+        return row;
+      }),
+    );
+    content.scrollTop = 0;
+  }
+  guide.append(tabs, content);
+  return dialog<void>({
+    title: 'How to play',
+    body: guide,
+    escape: undefined,
+    onOpen: () => select(initial),
+    buttons: [{ label: 'Close', value: undefined, primary: true }],
+  });
+}

@@ -1,4 +1,5 @@
-import type { FactionId, ResId } from '../game/types';
+import { STAT_NAMES, type FactionId, type ResId } from '../game/types';
+import './illustrations.css';
 
 // Fixed atlas order, independent of the order of hero spells and town upgrades.
 const spells = [
@@ -44,13 +45,35 @@ function tile(cls: string, index: number, cols: number, rows: number) {
 }
 
 const upgrades = [
-  'offense', 'archery', 'defense', 'logistics',
-  'leadership', 'luck', 'sorcery', 'wisdom',
-  'atk', 'def', 'sp', 'kn',
+  'offense',
+  'archery',
+  'defense',
+  'logistics',
+  'leadership',
+  'luck',
+  'sorcery',
+  'wisdom',
+  'atk',
+  'def',
+  'sp',
+  'kn',
 ];
 export const upgradeIcon = (id: string) => tile('upgrade-art', upgrades.indexOf(id), 4, 3);
+export const heroStats = (values: number[]) =>
+  (['atk', 'def', 'sp', 'kn'] as const)
+    .map(
+      (id, i) =>
+        `<span title="${STAT_NAMES[id]}" aria-label="${STAT_NAMES[id]} ${values[i]}">${upgradeIcon(id)}${values[i]}</span>`,
+    )
+    .join('');
 const mines: ResId[] = ['wood', 'ore', 'gold', 'mercury', 'sulfur', 'crystal', 'gems'];
 export const mineIcon = (id: ResId) => tile('mine-art', mines.indexOf(id), 4, 2);
 export const spellIcon = (id: string) => tile('spell-art', spells.indexOf(id), 4, 3);
-export const buildingIcon = (faction: FactionId, id: string) =>
-  tile('structure-art ' + faction, structures.indexOf(id), 5, 4);
+export const buildingIcon = (faction: FactionId, id: string): string => {
+  if (id.endsWith('Plus')) return buildingIcon(faction,id.slice(0,-4)).replace('structure-art','structure-art elite-site');
+  if (faction === 'haven' || faction === 'inferno')
+    return tile('structure-art ' + faction, structures.indexOf(id), 5, 4);
+  if (id.startsWith('dwell')) return tile('structure-art dwelling ' + faction, 16 + Number(id.slice(5)), 5, 5);
+  const first = { sylvan: 0, necropolis: 12, academy: 24 }[faction];
+  return tile('structure-art civic ' + faction, first + structures.indexOf(id), 6, 6);
+};

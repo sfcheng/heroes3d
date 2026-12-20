@@ -1,0 +1,72 @@
+.town-stack {position:relative;display:flex;flex:none}
+.stack-upgrade {
+  position:absolute;left:-2px;top:-3px;padding:3px;width:24px;height:24px;
+  display:grid;place-items:center;cursor:pointer;pointer-events:auto;
+  border:1px solid #ffdf87;border-radius:4px 2px 9px 2px;
+  background:linear-gradient(135deg,#386746,#112b25);color:#ffe388;
+  box-shadow:0 1px 4px #000c,inset 0 0 0 1px #15160a;
+}
+.stack-upgrade svg {width:100%;filter:drop-shadow(0 1px 1px #000)}
+.stack-upgrade.short {background:#342a22;color:#d0b899;border-color:#b29363}
+.stack-upgrade:hover,.stack-upgrade:focus-visible {color:#fff7cb;outline:2px solid #ffda7b;filter:brightness(1.2)}
+@media(max-width:940px) {
+  .town-foot:has(.stack-upgrade) .army {padding-top:12px}
+  .stack-upgrade {left:0;top:-12px;width:100%;height:21px;border-radius:4px;padding:1px}
+  .stack-upgrade svg {width:17px}
+}
+.structure-art.elite-site {border-color:#ffce69;box-shadow:0 0 7px #c58c3e66}
+.structure-art.elite-site::after,.rank-star {content:'✦';position:absolute;right:0;top:0;background:linear-gradient(150deg,#a86d21,#482006);color:#fff2ac;border:1px solid #fcd68b;border-radius:0 0 0 7px;font:16px/18px Georgia;text-align:center;width:19px}
+.structure-art.elite-site::before {filter:contrast(1.09) saturate(1.33)}
+.dwelling-icon,.train-pair,.rank-offer,.rank-info {border:0;padding:0;cursor:pointer;color:#ffde93;background:none;font:inherit}
+.dwelling-icon {display:flex}
+.rank-info {border-radius:50%;font:bold italic 15px/20px Georgia;width:23px;height:23px;border:1px solid #ab894b;background:#151614;flex:none}
+.bcard .rank-info {position:absolute;right:6px;top:6px}
+.bcard:has(.dwelling-icon) {position:relative;padding-right:32px}
+.rank-info:hover,.rank-offer:hover,.train-pair:hover {color:white;filter:brightness(1.18)}
+.rank-selector,.train-pair,.upgrade-offer,.rank-offer,.training-row,.rank-footer,.rank-pair,.rank-stats div,.rank-stats span {display:flex;gap:8px;align-items:center}
+.rank-selector {gap:5px}
+.rank-selector button[aria-pressed=true] {outline:2px solid #ffda76;outline-offset:0;box-shadow:0 0 10px #e69e48aa;border-radius:4px}
+.rank-selector button[aria-pressed=false] {opacity:.78}
+.dwelling-row .rcard {border-radius:5px 5px 0 0}
+.dwelling-row .binfo small {font-size:12px;margin:3px 0;color:#d9c5a3}
+.dwelling-row .binfo>b {font:17px Georgia;color:#f9dd99}
+.dwelling-row .binfo {font-size:13px}
+.dwelling-row .rctl {max-width:137px}
+.training-row,.upgrade-offer {border:1px solid #745633;border-top:0;padding:5px 9px;background:linear-gradient(115deg,#3f3020,#1d1812)}
+.training-row:last-child,.upgrade-offer {border-radius:0 0 5px 5px}
+.training-row div,.rank-offer {flex:1}
+.training-row small {display:block}
+.train-pair img {width:36px;height:36px;border:1px solid #98743e;border-radius:3px}
+.rank-offer {flex-wrap:wrap;font-size:13px;text-align:left}
+.rank-offer .structure-art {width:31px}
+.rank-offer span:not(.cost) {flex:1;color:#dfc9a9}
+.rank-offer .structure-art::after {font-size:11px;width:12px;line-height:12px}
+.modal:has(.promotion) {width:min(425px,96vw)}
+.promotion {display:grid;gap:12px;text-align:center}
+.rank-pair {justify-content:center;font:18px Georgia;color:#ffe2a6}
+.rank-pair>div {flex:1;display:grid;place-items:center;gap:5px;min-width:0}
+.rank-pair img {display:block;width:clamp(60px,12vh,98px);border-radius:5px;border:1px solid #bc9043}
+.rank-pair b {font-weight:400}
+.rank-pair small,.rank-footer {font:14px 'Segoe UI',sans-serif}
+.rank-pair>span {font-size:26px}
+.rank-stats {display:grid;grid-template-columns:1fr 1fr;gap:1px;background:#84663977;border:1px solid #84663977}
+.rank-stats div {background:#201a13;padding:6px;font-size:13px;gap:4px}
+.rank-stats span {flex:1;gap:3px}
+.rank-stats .atlas-icon {width:21px}
+.rank-stats strong,.new-trait {color:#ade0a1}
+.rank-footer {justify-content:center;flex-wrap:wrap;color:#fbd892}
+.rank-footer b {font-size:17px}
+.rank-footer small {width:100%}
+.promotion input {width:100%;accent-color:#ffca63}
+.promotion input:disabled {display:none}
+@media(max-width:565px) {
+ .dwelling-row .rctl {max-width:none;flex-direction:row;align-items:center}
+ .dwelling-row .rctl input {min-width:0}
+ .dwelling-row .rctl button {flex:none}
+ .rank-selector img {width:42px;height:42px}
+ .rank-offer {gap:5px}
+ .rank-offer b {flex:1}
+ .rank-offer span:not(.cost) {display:none}
+ .rank-stats {grid-template-columns:1fr}
+ .rank-stats div {padding:4px 8px}
+}

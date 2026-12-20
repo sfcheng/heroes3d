@@ -3,8 +3,7 @@ import type { LevelUp } from '../game/game';
 import { heroStat } from '../game/rules';
 import { PLAYER_COLORS, STAT_NAMES, type Hero, type StatId } from '../game/types';
 import { heroPortrait } from '../render/portraits';
-import { sfx } from './audio';
-import { h, openModal } from './dom';
+import { bindDetails, h, openModal } from './dom';
 import { upgradeIcon } from './illustrations';
 import './levelUp.css';
 
@@ -50,20 +49,6 @@ function details(
   panel.showModal();
 }
 
-function bindDetails(button: HTMLButtonElement, inspect: () => void) {
-  button.setAttribute('aria-keyshortcuts', 'Shift+F10');
-  button.oncontextmenu = (event) => {
-    event.preventDefault();
-    inspect();
-  };
-  button.onkeydown = (event) => {
-    if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
-      event.preventDefault();
-      inspect();
-    }
-  };
-}
-
 function inspectSkill(button: HTMLButtonElement, id: string, rank: number, preview: boolean) {
   const skill = SKILLS[id];
   const bonus = (level: number) => `${skill.step > 0 && level ? '+' : ''}${skill.step * level}${skill.unit}`;
@@ -91,7 +76,6 @@ export function learnedSkill(id: string, rank: number) {
 }
 
 export function levelUpDialog(hero: Hero, lu: LevelUp): Promise<string> {
-  sfx('win');
   return new Promise((resolve) => {
     const box = h(
       'div',

@@ -467,7 +467,7 @@ export class CombatEffects extends THREE.Group {
   attack(from: Vec, to: Vec, id: string, count = 1) {
     const hero = id === 'haven' || id === 'inferno';
     const color = id === 'inferno' ? infernal : id === 'succubus' ? 0xfa3eac : radiant;
-    if (id === 'archer') return this.volley(from, to, Math.min(3, Math.max(1, Math.ceil(count / 4))), false);
+    if (['archer','longbow','gremlin'].includes(id)) return this.volley(from, to, Math.min(3, Math.max(1, Math.ceil(count / 4))), false);
     return hero ? this.crescent(from, to, id === 'inferno') : this.comet(from, to, color, false);
   }
 

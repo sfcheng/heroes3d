@@ -5,11 +5,14 @@ import { ABILITY_TEXT } from '../data/creatures';
 import { HEROES } from '../data/heroes';
 import { EFFECT_NAMES, SPELLS, type SpellDef } from '../data/spells';
 import { openSpellbook } from '../ui/spellbook';
+import { showControls } from '../ui/guide';
+import { battleSpeed } from '../core/preferences';
 import { spellIcon } from '../ui/illustrations';
 import {
   CH,
   Combat,
   CW,
+  WALL, GATE,
   unitHp,
   unitName,
   type Actor,
@@ -20,17 +23,21 @@ import {
   type Hit,
 } from '../game/combat';
 import { aiAct } from '../game/combatAI';
-import { heroStat, maxMana } from '../game/rules';
+import { earnedXp, heroStat, maxMana } from '../game/rules';
 import { NEUTRAL_COLOR, PLAYER_COLORS, T_DIRT, T_ROAD, T_SAND } from '../game/types';
 import { isSfx, sfx, type Sfx } from '../ui/audio';
 import { attacks, meleeCursor, spellCursor, type CombatCursor } from '../ui/combatCursors';
 import { contactSound, strikeSound, type StrikeSound } from '../ui/strikeSounds';
 import { dialog, h, hex, uiRoot } from '../ui/dom';
 import { disposeSprite, floatText, OrbitCam, textSprite, type Engine, type View } from './engine';
-import { BAKED_MATERIAL, heroSpec, mat, Rig, rockGeometry, treeGeometry } from './models';
+import { siegeCart, moatBanks, siegeSection, BAKED_MATERIAL, heroSpec, mat, Rig, rockGeometry, treeGeometry } from './models';
 import { groundMaterial, repeatUVs } from './textures';
+import { caveMaterial } from './caveMaterial';
 import { foliage, leaves } from './foliage';
-import { sky as daylight } from './daylight';
+import { sky as daylight, seaMaterial } from './daylight';
+import { basaltGeometry, battleDeck } from './models';
+import { caveArena, caveFormation, cavernStone } from './caveScenery';
+import { T_WATER, T_CAVERN, T_ASH, T_MARSH, T_SNOW } from '../game/types';
 import { creaturePortrait, heroPortrait } from './portraits';
 
 interface UnitView {
@@ -43,6 +50,7 @@ interface UnitView {
 }
 
 type Hover =
+  | { kind: 'wall'; x: number; y: number }
   | { kind: 'move'; x: number; y: number }
   | { kind: 'attack'; target: CUnit; x: number; y: number; angle: number }
   | { kind: 'shoot'; target: CUnit }
@@ -52,13 +60,14 @@ type Hover =
 type PointerPosition = Pick<PointerEvent, 'clientX' | 'clientY'>;
 
 function shotType(id: string) {
-  if (id === 'priest') return 'magic';
-  if (id === 'succubus') return 'dark';
+  if (['priest','mage','druid','titan'].includes(id)) return 'magic';
+  if (id === 'succubus' || id === 'lich') return 'dark';
   return 'ranged';
 }
 
 const SIDE_BG = ['rgba(34,70,150,0.92)', 'rgba(150,34,34,0.92)'];
-const GROUND: Record<number, number> = { [T_DIRT]: 0xe1d8d2, [T_ROAD]: 0xf5ebd7, [T_SAND]: 0xfffaea };
+const GROUND: Record<number, number> = { [T_DIRT]: 0xe1d8d2, [T_ROAD]: 0xf5ebd7, [T_SAND]: 0xffdb7a,
+  [T_ASH]:0xc5bab5, [T_SNOW]:0xdbf6ff, [T_MARSH]:0x75995d, [T_CAVERN]:0x7667a2 };
 
 /** One tactical battle: scene, animation and the player's controls. */
 export class CombatScreen implements View {
@@ -88,10 +97,15 @@ export class CombatScreen implements View {
   private pointer: PointerPosition | null = null;
   private cursor = 'default';
   private auto = false;
+  private ramparts: THREE.Mesh[] = [];
+  private siegeProps: THREE.Mesh[] = [];
+  private tide = {value:0};
+  private fieldMaterial: THREE.Material;
 
   private el: HTMLElement;
   private barEl: HTMLElement;
   private logEl: HTMLElement;
+  private turnStatus = h('div','turn-status');
   private infoEl: HTMLElement;
   private sideEls: HTMLElement[] = [];
   private btns: Record<string, HTMLButtonElement> = {};
@@ -105,13 +119,14 @@ export class CombatScreen implements View {
     this.colors = [setup.att.owner, setup.def.owner].map((o) => (o >= 0 ? PLAYER_COLORS[o] : NEUTRAL_COLOR));
 
     // ----- scene -----
-    const sky = 0x9cc8ee;
+    const cavern = setup.terrain===T_CAVERN;
+    const sky = cavern ? 0x101429 : 0x9cc8ee;
     this.scene.background = new THREE.Color(sky);
-    this.scene.fog = new THREE.Fog(sky, 38, 95);
+    this.scene.fog = new THREE.Fog(sky, cavern ? 17 : 38, cavern ? 39 : 95);
     this.scene.environment = daylight;
-    this.scene.environmentIntensity = 0.46;
+    this.scene.environmentIntensity = cavern ? .29 : .46;
     this.scene.add(new THREE.HemisphereLight(0xe0f0ff, 0x82674d, 0.75));
-    const sun = new THREE.DirectionalLight(0xffedcf, 3.18);
+    const sun = new THREE.DirectionalLight(cavern ? 0xc9defe : 0xffedcf, cavern ? 2.5 : 3.18);
     sun.position.set(CW / 2 + 11, 16, CH / 2 + 8);
     sun.target.position.set(CW / 2, 0, CH / 2);
     const backlight = new THREE.DirectionalLight(0xc0deff, 0.94);
@@ -128,15 +143,27 @@ export class CombatScreen implements View {
     sun.shadow.normalBias = 0.013;
     this.scene.add(sun, sun.target);
 
+    const naval=setup.terrain===T_WATER;
     const groundColor = GROUND[setup.terrain] ?? 0xffffff;
     const meadow = groundColor === 0xffffff;
     const groundGeo = new THREE.CircleGeometry(110, 48);
     repeatUVs(groundGeo, 220 / 4.2, 220 / 4.2);
     groundGeo.computeTangents();
-    const groundMat = groundMaterial(groundColor, meadow, setup.terrain === T_ROAD);
+    const groundMat = this.fieldMaterial = naval ? seaMaterial(this.tide)
+      : cavern ? caveMaterial(this.tide,false)
+      : groundMaterial(groundColor, meadow, setup.terrain === T_ROAD, setup.terrain === T_ASH);
+    if (naval) {
+      groundGeo.rotateX(-Math.PI/2);
+      const n=groundGeo.attributes.position.count;
+      groundGeo.setAttribute('floorY',new THREE.BufferAttribute(new Float32Array(n).fill(-1),1));
+      groundGeo.setAttribute('exploration',new THREE.BufferAttribute(new Float32Array(n).fill(1),1));
+      const tint=new THREE.Color(0x197991), colors=new Float32Array(n*3);
+      for(let i=0;i<n;i++) tint.toArray(colors,i*3);
+      groundGeo.setAttribute('color',new THREE.BufferAttribute(colors,3));
+    }
     const ground = new THREE.Mesh(groundGeo, groundMat);
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.set(CW / 2, -0.01, CH / 2);
+    ground.rotation.x = naval ? 0 : -Math.PI / 2;
+    ground.position.set(CW / 2, naval ? -.63 : -0.01, CH / 2);
     ground.receiveShadow = true;
     this.scene.add(ground);
 
@@ -150,14 +177,15 @@ export class CombatScreen implements View {
     board.rotation.x = -Math.PI / 2;
     board.position.set(CW / 2, 0, CH / 2);
     board.receiveShadow = true;
-    this.scene.add(board);
+    if (!naval) this.scene.add(board);
+    this.siegeProps.push(board,ground);
 
     const lines: number[] = [];
     for (let x = 0; x <= CW; x++) lines.push(x, 0.012, 0, x, 0.012, CH);
     for (let y = 0; y <= CH; y++) lines.push(0, 0.012, y, CW, 0.012, y);
     const grid = new THREE.LineSegments(
       new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(lines, 3)),
-      new THREE.LineBasicMaterial({ color: 0x13200d, transparent: true, opacity: 0.52 }),
+      new THREE.LineBasicMaterial({ color: cavern ? 0x040711 : 0x13200d, transparent: true, opacity: 0.52 }),
     );
     this.scene.add(grid);
 
@@ -173,13 +201,45 @@ export class CombatScreen implements View {
       this.scene.add(t);
     }
 
-    this.dress(setup.town, meadow);
+    if (naval) {
+      const deck=battleDeck(CW,CH,this.colors);
+      this.scene.add(deck);
+      this.siegeProps.push(deck);
+    } else if (cavern) caveArena(this.scene,CW,CH);
+    else this.dress(setup.town, meadow);
+    this.ramparts = this.c.walls.map((_, section) => {
+      const wall = siegeSection(section === GATE, this.c.fort, this.colors[1],
+        this.c.hasTower(section));
+      wall.position.set(WALL + 0.5, 0, section * 2 + 1);
+      this.scene.add(wall);
+      return wall;
+    });
+    if (setup.town) {
+      const cart = siegeCart(this.colors[0]);
+      cart.position.set(-1.28,0,7.4);
+      cart.rotation.y = 0.31;
+      this.siegeProps.push(cart);
+      this.scene.add(cart);
+    }
+    if (this.c.fort >= 2) {
+      for (const z of [2,8]) {
+        const water = new THREE.Mesh(new THREE.BoxGeometry(0.91,0.02,3.95), mat(0x23667a,{tex:'stone'}));
+        water.position.set(WALL - 0.5,0,z);
+        const banks = moatBanks();
+        banks.position.copy(water.position);
+        this.scene.add(water,banks);
+        this.siegeProps.push(water,banks);
+      }
+    }
     for (const i of this.c.obstacles) {
-      const r = new THREE.Mesh(rockGeometry(), BAKED_MATERIAL);
+      const r = naval ? new THREE.Mesh(new THREE.BoxGeometry(.62,.62,.62),mat(0xa46d37,{tex:'wood'})) :
+        cavern ? new THREE.Mesh(caveFormation(i%2 ? 'prism' : 'amethyst'),cavernStone) :
+        new THREE.Mesh(setup.terrain===T_ASH ? basaltGeometry(1+i%2) : rockGeometry(), BAKED_MATERIAL);
+      if(naval) this.siegeProps.push(r);
       r.castShadow = true;
       r.scale.setScalar(1.25);
       r.rotation.y = i * 1.7;
-      r.position.set((i % CW) + 0.42, 0, ((i / CW) | 0) + 0.45);
+      r.position.set((i % CW) + 0.42, naval ? .39 : 0, ((i / CW) | 0) + 0.45);
       this.scene.add(r);
     }
 
@@ -221,6 +281,8 @@ export class CombatScreen implements View {
     // ----- interface -----
     this.el = h('div', 'combat');
     const top = h('div', 'combat-top');
+    this.turnStatus.setAttribute('role','status');
+    top.append(this.turnStatus);
     [setup.att, setup.def].forEach((sd, side) => {
       const e = h('div', `combat-side side${side}`);
       e.style.borderColor = hex(this.colors[side]);
@@ -229,6 +291,9 @@ export class CombatScreen implements View {
     });
     const bottom = h('div', 'combat-bottom');
     this.logEl = h('div', 'combat-log');
+    this.logEl.setAttribute('role', 'log');
+    this.logEl.setAttribute('aria-label', 'Battle history');
+    this.logEl.tabIndex = 0;
     this.barEl = h('div', 'combat-bar');
     const buttons = h('div', 'combat-buttons');
     const mk = (id: string, label: string, title: string, fn: () => void) => {
@@ -238,7 +303,7 @@ export class CombatScreen implements View {
       this.btns[id] = b;
       buttons.append(b);
     };
-    mk('wait', 'Wait', 'Act later this round (W)', () => this.doWait());
+    mk('wait', 'Wait', 'Act at the end of this round (W)', () => this.doWait());
     mk('defend', 'Defend', 'Skip the turn and gain +30% defense (D)', () => this.doDefend());
     for (const [action, key] of [
       ['wait', 'W'],
@@ -251,6 +316,11 @@ export class CombatScreen implements View {
     mk('spell', spellIcon('book') + 'Spells', 'Open the spellbook (S)', () => this.showBook());
     this.btns.spell.classList.add('book-link');
     mk('auto', 'Auto', 'Let the computer fight for you (A)', () => this.toggleAuto());
+    this.btns.auto.setAttribute('aria-pressed','false');
+    for (const [name,key] of [['spell','S'],['auto','A']]) {
+      this.btns[name].setAttribute('aria-keyshortcuts',key);
+      this.btns[name].append(h('kbd','',key));
+    }
     mk('flee', 'Retreat', 'Flee the battle. The army is lost, the hero can be rehired.', () => this.doFlee());
     mk('speed', 'Speed x1', 'Change animation speed', () => this.cycleSpeed());
     if (!this.c.heroes[humanSide]) this.btns.flee.disabled = true;
@@ -261,11 +331,13 @@ export class CombatScreen implements View {
     this.btns.speed.textContent = `Speed x${engine.speed}`;
     this.refresh();
     this.say(`${setup.att.name} attacks ${setup.def.name}.`);
+    if (setup.town) this.say(humanSide ? 'Siege · Defend the gate' : 'Siege · Click a wall to aim bombardment');
   }
 
   // ---------- setup helpers ----------
 
   private dress(town: boolean, meadow: boolean) {
+    const barren=this.c.setup.terrain===T_ASH;
     const lists: THREE.Matrix4[][] = [[], [], [], [], []];
     const q = new THREE.Quaternion(),
       up = new THREE.Vector3(0, 1, 0);
@@ -277,7 +349,7 @@ export class CombatScreen implements View {
       if (x > -3.5 && x < CW + 3.5 && z > -2.5 && z < CH + 2.5) continue;
       if (z > CH && Math.abs(x - CW / 2) < 9 && z < CH + 14) continue; // keep the camera's view clear
       const s = 1.4 + Math.random() * 1.6;
-      const kind = Math.random() < 0.12 ? 2 : Math.random() < 0.6 ? 0 : 1;
+      const kind = barren || Math.random() < 0.12 ? 2 : Math.random() < 0.6 ? 0 : 1;
       lists[kind].push(
         new THREE.Matrix4().compose(
           new THREE.Vector3(x, 0, z),
@@ -286,7 +358,7 @@ export class CombatScreen implements View {
         ),
       );
     }
-    for (let k = 0; k < (meadow ? 2400 : 630); k++) {
+    for (let k = 0; k < (barren ? 0 : meadow ? 2400 : 630); k++) {
       const x = Math.random() * (CW + 16) - 8,
         z = Math.random() * (CH + 16) - 8;
       const inside = x > 0 && x < CW && z > 0 && z < CH;
@@ -296,7 +368,8 @@ export class CombatScreen implements View {
         new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), q.setFromAxisAngle(up, k), new THREE.Vector3(s, s, s)),
       );
     }
-    const geos = [treeGeometry(0), treeGeometry(1), rockGeometry(), foliage(2), foliage(3)];
+    const rocks = barren ? basaltGeometry(2) : rockGeometry();
+    const geos = [treeGeometry(0), treeGeometry(1), rocks, foliage(2), foliage(3)];
     lists.forEach((list, kind) => {
       if (town && kind < 2) list = list.slice(0, list.length / 3);
       if (!list.length) return;
@@ -314,12 +387,17 @@ export class CombatScreen implements View {
       const hill = new THREE.Mesh(new THREE.IcosahedronGeometry(14 + (k % 3) * 5, 1), mat(k % 2 ? 0x4f8a45 : 0x5a8f52));
       hill.scale.y = 0.35 + (k % 4) * 0.08;
       hill.position.set(CW / 2 + Math.cos(a) * 62, -2, CH / 2 + Math.sin(a) * 58);
+      this.siegeProps.push(hill);
       this.scene.add(hill);
     }
   }
 
   private tilePos(x: number, y: number, lift = 0) {
     return new THREE.Vector3(x + 0.5, lift, y + 0.5);
+  }
+
+  private stackPos(u: CUnit, x = u.x, y = u.y, lift = 0) {
+    return new THREE.Vector3(x + u.size / 2, lift, y + u.size / 2);
   }
 
   private facing(side: number) {
@@ -330,9 +408,10 @@ export class CombatScreen implements View {
     const rig = new Rig(u.def.model, this.c.isFlyer(u));
     rig.root.rotation.y = this.facing(u.side);
     // Shrink the biggest creatures a little so they do not bury their neighbours.
-    if (rig.height > 1.4) rig.root.scale.setScalar((1.4 + (rig.height - 1.4) * 0.4) / rig.height);
+    if (u.size === 2) rig.root.scale.setScalar(u.def.id === 'dragon' ? 0.7 : 1.05);
+    else if (rig.height > 1.4) rig.root.scale.setScalar((1.4 + (rig.height - 1.4) * 0.4) / rig.height);
     const holder = new THREE.Group();
-    holder.position.copy(this.tilePos(u.x, u.y));
+    holder.position.copy(this.stackPos(u));
     holder.add(rig.root);
     holder.userData.uid = u.uid;
     this.unitGroup.add(holder);
@@ -419,6 +498,7 @@ export class CombatScreen implements View {
   private doWait() {
     const p = this.pending;
     if (!p) return;
+    if (!this.c.canWait(p.actor)) return;
     this.commit(p.actor.kind === 'unit' ? this.c.wait(p.actor.unit) : this.c.heroWait(p.actor.side));
   }
 
@@ -431,6 +511,7 @@ export class CombatScreen implements View {
   private toggleAuto() {
     this.auto = !this.auto;
     this.btns.auto.classList.toggle('active', this.auto);
+    this.btns.auto.setAttribute('aria-pressed',String(this.auto));
     if (this.auto && this.pending) this.commit(aiAct(this.c, this.pending.actor));
   }
 
@@ -438,6 +519,7 @@ export class CombatScreen implements View {
     if (!this.pending || !this.c.heroes[this.humanSide]) return;
     const ok = await dialog<boolean>({
       title: 'Retreat?',
+      escape: false,
       body: 'Your hero will escape, but the whole army will be lost.',
       buttons: [
         { label: 'Retreat', value: true },
@@ -451,6 +533,7 @@ export class CombatScreen implements View {
 
   private cycleSpeed() {
     this.engine.speed = this.engine.speed >= 4 ? 1 : this.engine.speed * 2;
+    battleSpeed.set(this.engine.speed === 4 ? '4' : this.engine.speed === 2 ? '2' : '1');
     this.btns.speed.textContent = `Speed x${this.engine.speed}`;
   }
 
@@ -466,6 +549,11 @@ export class CombatScreen implements View {
 
   onKey(e: KeyboardEvent, down: boolean) {
     if (!down || e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
+    if (e.key === '?' || e.key === 'F1') {
+      e.preventDefault();
+      if (this.pending) void showControls('Battle');
+      return;
+    }
     const key = e.key.toLowerCase();
     if (key === 'w' || key === 'd' || e.code === 'KeyW' || e.code === 'KeyD') {
       e.preventDefault();
@@ -482,7 +570,7 @@ export class CombatScreen implements View {
   // ---------- pointer ----------
 
   private aimCenter({ u, rig }: UnitView) {
-    return this.tilePos(u.x, u.y, rig.height * rig.root.scale.y * 0.34);
+    return this.stackPos(u, u.x, u.y, rig.height * rig.root.scale.y * 0.34);
   }
 
   private pick(e: PointerPosition) {
@@ -497,6 +585,13 @@ export class CombatScreen implements View {
       while (o && o.userData.uid === undefined) o = o.parent;
       const uv = o ? this.units.get(o.userData.uid) : undefined;
       if (uv && !uv.u.dead) return { x: uv.u.x, y: uv.u.y, pointer: e };
+    }
+    if (!this.humanSide && !this.spell && this.ramparts.length) {
+      const wall = this.raycaster.intersectObjects(this.ramparts, false)[0];
+      if (wall) {
+        const section = this.ramparts.findIndex(m => m === wall.object);
+        if (this.c.walls[section]) return { x: WALL, y: section * 2, pointer: e };
+      }
     }
     const x = Math.floor(point.x),
       y = Math.floor(point.z);
@@ -527,6 +622,7 @@ export class CombatScreen implements View {
       side = this.humanSide;
     const target = c.unitAt(t.x, t.y);
     if (this.spell) return c.validTarget(side, this.spell, t.x, t.y) ? { kind: 'cast', x: t.x, y: t.y } : null;
+    if (!target && !side && t.x === WALL && c.walls[t.y >> 1]) return { kind: 'wall', x: t.x, y: t.y };
     if (p.actor.kind === 'hero') return target && target.side !== side ? { kind: 'heroAttack', target } : null;
     const u = p.actor.unit;
     if (target && target.side !== u.side) {
@@ -536,7 +632,7 @@ export class CombatScreen implements View {
       // Aim around the visible stack, not the ground behind its head. Compare
       // projected directions so diagonals remain selectable at any camera yaw.
       const center = this.aimCenter(this.units.get(target.uid)!).project(this.camera);
-      const foot = this.tilePos(target.x, target.y).project(this.camera);
+      const foot = this.stackPos(target).project(this.camera);
       const w = window.innerWidth / 2,
         h = window.innerHeight / 2;
       const dx = t.pointer.clientX - (1 + center.x) * w;
@@ -546,7 +642,7 @@ export class CombatScreen implements View {
         score = -Infinity,
         angle = 0;
       for (const s of spots) {
-        const origin = this.tilePos(s.x, s.y).project(this.camera);
+        const origin = this.stackPos(u, s.x, s.y).project(this.camera);
         const sx = (origin.x - foot.x) * w,
           sy = (foot.y - origin.y) * h;
         const alignment = centered ? -s.cost : (dx * sx + dy * sy) / Math.hypot(sx, sy);
@@ -558,7 +654,13 @@ export class CombatScreen implements View {
       }
       return { kind: 'attack', target, x: best.x, y: best.y, angle };
     }
-    if (!target && this.reach.has(t.y * CW + t.x)) return { kind: 'move', x: t.x, y: t.y };
+    if (!target) {
+      // Edge cells also select a legal landing, even at the right and bottom borders.
+      for (let dy = 0; dy < u.size; dy++) for (let dx = 0; dx < u.size; dx++) {
+        const x = t.x - dx, y = t.y - dy;
+        if (x >= 0 && y >= 0 && this.reach.has(y * CW + x)) return { kind: 'move', x, y };
+      }
+    }
     return null;
   }
 
@@ -596,8 +698,11 @@ export class CombatScreen implements View {
     switch (this.hover?.kind) {
       case 'attack':
         return meleeCursor(this.hover.angle);
-      case 'shoot':
-        return actor.kind === 'unit' ? attacks[shotType(actor.unit.def.id)] : null;
+      case 'shoot': {
+        if (actor.kind !== 'unit') return null;
+        const kind = shotType(actor.unit.def.baseId ?? actor.unit.def.id);
+        return kind === 'ranged' && this.c.longRange(actor.unit, this.hover.target) ? attacks.distant : attacks[kind];
+      }
       case 'heroAttack':
         return attacks.hero;
       case 'cast':
@@ -615,7 +720,7 @@ export class CombatScreen implements View {
     const next = this.resolveHover(t);
     this.hover = next;
     const icon = this.attackIcon();
-    this.setCursor(icon?.css ?? (next?.kind === 'move' ? 'pointer' : this.spell && t ? 'not-allowed' : 'default'));
+    this.setCursor(icon?.css ?? (next?.kind === 'wall' ? 'crosshair' : next?.kind === 'move' ? 'pointer' : this.spell && t ? 'not-allowed' : 'default'));
     // Avoid rebuilding the forecast and tiles on every pixel of mouse travel.
     // A different approach square can change damage even on the same stack.
     if (
@@ -645,6 +750,12 @@ export class CombatScreen implements View {
     if (!hv) return;
     const p = this.pending,
       c = this.c;
+    if (hv.kind === 'wall') {
+      c.siegeTarget = hv.y >> 1;
+      this.updateHover();
+      this.say('Bombardment target selected.');
+      return;
+    }
     if (hv.kind === 'cast') {
       const ev = c.cast(this.humanSide, this.spell!.id, hv.x, hv.y);
       if (ev.length) this.commit(ev);
@@ -659,7 +770,12 @@ export class CombatScreen implements View {
 
   // ---------- highlights and panels ----------
 
-  private tint(x: number, y: number, color: number, opacity: number) {
+  private tint(x: number, y: number, color: number, opacity: number, size = 1) {
+    if (size === 2) {
+      this.tint(x+1,y,color,opacity);
+      this.tint(x,y+1,color,opacity);
+      this.tint(x+1,y+1,color,opacity);
+    }
     if (x < 0 || y < 0 || x >= CW || y >= CH) return;
     const t = this.tiles[y * CW + x];
     t.visible = true;
@@ -686,25 +802,40 @@ export class CombatScreen implements View {
       }
     } else if (p.actor.kind === 'unit') {
       const u = p.actor.unit;
-      for (const i of this.reach.keys()) this.tint(i % CW, (i / CW) | 0, 0x8fd0ff, 0.2);
-      this.tint(u.x, u.y, 0xffe680, 0.4);
+      for (const i of this.reach.keys()) this.tint(i % CW, (i / CW) | 0, 0x8fd0ff, 0.2, u.size);
+      this.tint(u.x, u.y, 0xffe680, 0.4, u.size);
       const shooting = c.canShoot(u);
       for (const e of c.units) {
         if (e.dead || e.side === u.side) continue;
-        if (shooting || c.attackSpots(u, e, this.reach).length) this.tint(e.x, e.y, 0xff5040, 0.28);
+        if (shooting && c.longRange(u, e)) this.tint(e.x, e.y, 0xffaf32, 0.42, e.size);
+        else if (shooting || c.attackSpots(u, e, this.reach).length) this.tint(e.x, e.y, 0xff5040, 0.28, e.size);
       }
     } else {
-      for (const e of c.units) if (!e.dead && e.side !== this.humanSide) this.tint(e.x, e.y, 0xff5040, 0.28);
+      for (const e of c.units) if (!e.dead && e.side !== this.humanSide) this.tint(e.x, e.y, 0xff5040, 0.28, e.size);
     }
     const hv = this.hover;
+    if (!this.humanSide && c.walls[c.siegeTarget]) {
+      for (const i of [0,1]) this.tint(WALL,c.siegeTarget*2+i,0xff9031,0.46);
+    }
     if (!hv) return;
-    if (hv.kind === 'move') this.tint(hv.x, hv.y, 0xffffff, 0.5);
+    if (hv.kind === 'wall') {
+      for (const i of [0,1]) this.tint(WALL,(hv.y >> 1)*2+i,0xffcf54,0.75);
+      return;
+    }
+    const size = p.actor.kind === 'unit' ? p.actor.unit.size : 1;
+    if (hv.kind === 'move') this.tint(hv.x, hv.y, 0xffffff, 0.5, size);
     else if (hv.kind === 'attack') {
-      this.tint(hv.x, hv.y, 0xffe680, 0.6);
-      this.tint(hv.target.x, hv.target.y, 0xff3020, 0.6);
-    } else if (hv.kind === 'shoot' || hv.kind === 'heroAttack') this.tint(hv.target.x, hv.target.y, 0xff3020, 0.6);
+      this.tint(hv.x, hv.y, 0xffe680, 0.6, size);
+      this.tint(hv.target.x, hv.target.y, 0xff3020, 0.6, hv.target.size);
+      if (p.actor.kind === 'unit') {
+        const extra = c.breathTarget(p.actor.unit, hv.target, hv.x, hv.y);
+        if (extra) this.tint(extra.x, extra.y, extra.side === this.humanSide ? 0xff9933 : 0xff3020, 0.65, extra.size);
+      }
+    } else if (hv.kind === 'shoot' || hv.kind === 'heroAttack') this.tint(hv.target.x, hv.target.y, 0xff3020, 0.6, hv.target.size);
     else if (hv.kind === 'cast') {
       const r = this.spell!.kind === 'area' ? 1 : 0;
+      const target = c.unitAt(hv.x,hv.y);
+      if (!r && target) return this.tint(target.x,target.y,this.spell!.color,0.6,target.size);
       for (let dy = -r; dy <= r; dy++)
         for (let dx = -r; dx <= r; dx++) this.tint(hv.x + dx, hv.y + dy, this.spell!.color, 0.6);
     }
@@ -712,6 +843,27 @@ export class CombatScreen implements View {
 
   private showInfo(icon: CombatCursor | null = null) {
     const u = this.hoverUnit;
+    this.infoEl.classList.toggle('at-left', (this.pointer?.clientX ?? 0) > innerWidth / 2);
+    if (this.hover?.kind === 'cast' && this.spell?.kind === 'area') {
+      const spell = this.spell;
+      const hits = this.c.areaTargets(this.hover.x, this.hover.y);
+      this.infoEl.innerHTML = '<b>' + spell.name + '</b>' + (hits.length ? hits.map(target => {
+        const damage = this.c.spellPower(this.humanSide, spell, target);
+        const ally = target.side === this.humanSide;
+        return `<div class="predict ${ally ? 'err' : ''}"><img src="${creaturePortrait(target.def.id)}" alt="">
+          <div>${ally ? '⚠ Friendly fire' : unitName(target)}<small>${damage} damage</small></div></div>`;
+      }).join('') : '<div>No targets</div>');
+      this.infoEl.style.display = 'block';
+      return;
+    }
+    if (this.hover?.kind === 'wall') {
+      const section = this.hover.y >> 1;
+      const name = this.c.hasTower(section) ? 'Tower' : section === GATE ? 'Gate' : 'Wall';
+      const hits = this.c.walls[section];
+      this.infoEl.innerHTML = `<b>${name} · ${hits} hit${hits === 1 ? '' : 's'}</b><br>◎ ${section === this.c.siegeTarget ? 'Targeted' : 'Target bombardment'}`;
+      this.infoEl.style.display = 'block';
+      return;
+    }
     if (!u || u.dead) {
       this.infoEl.style.display = 'none';
       return;
@@ -727,6 +879,14 @@ export class CombatScreen implements View {
       const dmg = Math.round(c.damage(a, u, { ranged: hv.kind === 'shoot', moved }, 'avg'));
       const kills = Math.min(u.count, Math.floor((dmg + d.hp - u.hp) / d.hp));
       forecast = `~${dmg} damage, ~${kills} killed`;
+      if (hv.kind === 'attack') {
+        forecast += c.canRetaliate(a,u) ? '<br>Can retaliate if alive' : '<br>No retaliation';
+        const extra = c.breathTarget(a,u,hv.x,hv.y);
+        if (extra) forecast += '<br>' + (extra.side === a.side ? '<b class="err">⚠ Friendly fire</b>' : 'Also hits') + ' · ' + unitName(extra);
+      }
+      if (hv.kind === 'shoot' && c.longRange(a, u)) {
+        forecast = '<strong style="color:#ffbf61">↓ Distance −50%</strong><br>' + forecast;
+      }
     } else if (p && hv && hv.kind === 'heroAttack' && hv.target === u) {
       forecast = `${c.heroDamage(this.humanSide)} damage`;
     } else if (hv?.kind === 'cast' && this.spell && (this.spell.kind === 'damage' || this.spell.kind === 'area')) {
@@ -744,7 +904,7 @@ export class CombatScreen implements View {
     this.infoEl.innerHTML = `
       <div class="info-head"><img src="${creaturePortrait(d.id)}" alt=""><div><b>${u.count} ${unitName(u)}</b><br><small>${u.side === this.humanSide ? 'Your troops' : 'Enemy'}</small></div></div>
       <table>
-        <tr><td>Attack</td><td>${d.attack}</td><td>Defense</td><td>${d.defense}${u.defending ? '+' : ''}</td></tr>
+        <tr><td>Attack</td><td>${c.attackValue(u)}</td><td>Defense</td><td>${+c.defenseValue(u).toFixed(1)}</td></tr>
         <tr><td>Damage</td><td>${d.minDmg}-${d.maxDmg}</td><td>Health</td><td>${u.hp}/${d.hp}</td></tr>
         <tr><td>Speed</td><td>${d.speed}</td><td>Initiative</td><td>${Math.round(c.initOf(u) * 10) / 10}</td></tr>
         ${d.shots ? `<tr><td>Shots</td><td>${u.shots}</td><td></td><td></td></tr>` : ''}
@@ -768,12 +928,40 @@ export class CombatScreen implements View {
       const src =
         a.kind === 'unit' ? creaturePortrait(a.unit.def.id) : heroPortrait(c.heroes[a.side]!.defId, this.colors[a.side]);
       const n = a.kind === 'unit' ? `<span>${a.unit.count}</span>` : '<span>Hero</span>';
-      return `<div class="turn" style="border-color:${hex(this.colors[side])}"><img src="${src}" alt="">${n}</div>`;
+      const tile = h('div','turn',`<img src="${src}" alt="">${n}`);
+      tile.style.borderColor = hex(this.colors[side]);
+      const name = a.kind==='unit' ? a.unit.count + ' ' + unitName(a.unit) : c.heroes[a.side]!.name;
+      tile.setAttribute('aria-label',(side === this.humanSide ? 'Ally · ' : 'Enemy · ') + name);
+      if (a.kind === 'unit' && this.pending) {
+        const u = a.unit;
+        tile.tabIndex = 0;
+        tile.onmouseenter = tile.onfocus = () => {
+          if (!this.pending) return;
+          this.hover = null;
+          this.hoverUnit = u;
+          this.showInfo();
+          this.paintTiles();
+          this.tint(u.x,u.y,0xffdf77,0.78,u.size);
+        };
+        tile.onmouseleave = tile.onblur = () => { if (this.pending) this.updateHover(); };
+      } else tile.title = name;
+      return tile;
     };
-    let bar = '';
-    if (this.current) bar += `<div class="turn-now">${pic(this.current)}</div>`;
-    if (!c.over) for (const a of c.preview(9, this.current)) bar += pic(a);
-    this.barEl.innerHTML = bar;
+    this.barEl.replaceChildren();
+    this.turnStatus.hidden = !this.current || c.over;
+    if (this.current) {
+      const a = this.current;
+      const now = h('div','turn-now');
+      now.append(pic(a));
+      this.barEl.append(now);
+      const side = a.kind === 'unit' ? a.unit.side : a.side;
+      const phase = side !== this.humanSide ? 'Enemy' : this.auto ? 'Auto' : this.pending ? 'Your turn' : 'Acting';
+      const label = c.extraAction ? 'High morale' : a.kind === 'unit' && a.unit.waited ? 'After wait' : phase;
+      const name = a.kind === 'unit' ? unitName(a.unit) : c.heroes[a.side]!.name;
+      this.turnStatus.classList.toggle('enemy',side !== this.humanSide);
+      this.turnStatus.innerHTML = `<small>Round ${c.roundNumber} · ${label}</small><strong>${name}</strong>`;
+    }
+    if (!c.over) for (const a of c.preview(9, this.current)) this.barEl.append(pic(a));
 
     [c.setup.att, c.setup.def].forEach((sd, side) => {
       const hero = c.heroes[side];
@@ -784,7 +972,7 @@ export class CombatScreen implements View {
 
     const p = this.pending;
     const mine = !!p;
-    this.btns.wait.disabled = !mine;
+    this.btns.wait.disabled = !mine || !c.canWait(p!.actor);
     this.btns.defend.disabled = !mine || p!.actor.kind !== 'unit';
     this.btns.spell.disabled = !mine || p!.actor.kind !== 'hero';
     this.btns.flee.disabled = !mine || !c.heroes[this.humanSide];
@@ -792,7 +980,7 @@ export class CombatScreen implements View {
     const a = this.current;
     this.marker.visible = !!a && !c.over;
     if (a) {
-      if (a.kind === 'unit') this.marker.position.set(a.unit.x + 0.5, 0.03, a.unit.y + 0.5);
+      if (a.kind === 'unit') this.marker.position.copy(this.stackPos(a.unit)).setY(0.03);
       else this.marker.position.copy(this.heroRigs[a.side]!.root.position).setY(0.03);
       (this.marker.material as THREE.MeshBasicMaterial).color.setHex(
         (a.kind === 'unit' ? a.unit.side : a.side) === this.humanSide ? 0xffe680 : 0xff7060,
@@ -823,6 +1011,40 @@ export class CombatScreen implements View {
         case 'log':
           this.say(e.text);
           break;
+        case 'bombard': {
+          const wall = this.ramparts[e.section];
+          const at = wall.position.clone().setY(0.7);
+          const height = wall.scale.y;
+          const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.19,1),mat(0x594d40));
+          const from = new THREE.Vector3(-1.96,0.91,7.62);
+          this.scene.add(stone);
+          this.sound('rock',from,0.85);
+          await this.engine.tween(0.58,k => {
+            stone.position.lerpVectors(from,at,k);
+            stone.position.y += 9*k*(1-k);
+            stone.rotation.z = -7*k;
+          });
+          this.scene.remove(stone);
+          stone.geometry.dispose();
+          this.sound('boom',at,0.8);
+          this.fx.landing(at.clone().setY(0.1),2);
+          await this.engine.tween(0.38,k => {
+            wall.rotation.z = Math.sin(24*k)*(1-k)*0.09;
+            if (e.broken) wall.scale.y = height * (1 - 0.96*k*k);
+          });
+          if (!e.broken) wall.scale.y = 0.8;
+          break;
+        }
+        case 'tower': {
+          const from = this.ramparts[e.section].position.clone().setY(1.7);
+          const at = this.centerOf(this.units.get(e.uid)!);
+          this.sound('arrow',from,0.9);
+          await this.engine.wait(this.fx.attack(from,at,'archer',3));
+          this.fx.impact(at,'archer');
+          this.sound('arrowHit',at,1);
+          await this.applyHit(e,false,from,null);
+          break;
+        }
         case 'move':
           await this.animMove(e.uid, e.path, e.fly);
           break;
@@ -833,12 +1055,13 @@ export class CombatScreen implements View {
           const target = this.units.get(e.uid);
           if (!target) break;
           const rig = this.heroRigs[e.side]!;
-          const faction = HEROES[this.c.heroes[e.side]!.defId].faction;
+          const hero = HEROES[this.c.heroes[e.side]!.defId];
+          const faction = hero.faction === 'inferno' || hero.faction === 'necropolis' ? 'inferno' : 'haven';
           const at = this.centerOf(target);
           this.faceTarget(rig, at);
           rig.play('attack');
           this.sound('charge', rig.root.position, 0.67);
-          this.fx.charge(() => this.hand(rig), faction === 'haven' ? 0xffc451 : 0xff4015, 0.265);
+          this.fx.charge(() => this.hand(rig), hero.colors[1], 0.265);
           await this.engine.wait(0.265);
           const from = this.hand(rig);
           const travel = this.fx.attack(from, at, faction);
@@ -869,7 +1092,7 @@ export class CombatScreen implements View {
         }
         case 'morale': {
           const uv = this.units.get(e.uid);
-          if (uv) this.float(uv, e.good ? 'High morale!' : 'Low morale', e.good ? '#ffe680' : '#b0b0b0');
+          if (uv) this.float(uv, e.good ? 'High morale! +1 action' : 'Low morale', e.good ? '#ffe680' : '#b0b0b0');
           await this.engine.wait(0.4);
           break;
         }
@@ -895,13 +1118,13 @@ export class CombatScreen implements View {
     uv.rig.play('walk');
     for (const step of path) {
       const from = uv.holder.position.clone(),
-        to = this.tilePos(step.x, step.y);
+        to = this.stackPos(uv.u, step.x, step.y);
       const d = from.distanceTo(to);
       if (!fly && uv.rig.spec.kind === 'quad' && uv.rig.spec.head === 'horse') this.sound('step', from, 0.8);
       uv.rig.root.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);
       await this.engine.tween(fly ? 0.18 + d * 0.07 : d * 0.13, (k) => {
         uv.holder.position.lerpVectors(from, to, k);
-        if (fly) uv.holder.position.y = Math.sin(k * Math.PI) * Math.min(1.2, d * 0.25);
+        if (fly) uv.holder.position.y = Math.sin(k * Math.PI) * (this.c.setup.town ? 2.5 : Math.min(1.2, d * 0.25));
       });
     }
     uv.rig.play('idle');
@@ -980,14 +1203,14 @@ export class CombatScreen implements View {
     this.marker.visible = false;
     const dir = Math.atan2(t.holder.position.x - a.holder.position.x, t.holder.position.z - a.holder.position.z);
     a.rig.root.rotation.y = dir;
-    const id = a.u.def.id;
+    const id = a.u.def.baseId ?? a.u.def.id;
     const strike = strikeSound(a.rig.spec, e.ranged);
     const caster = e.ranged && shotType(id) !== 'ranged';
     a.rig.play(caster ? 'cast' : 'attack');
     if (e.ranged) {
       const at = this.centerOf(t);
       const windup = caster ? 0.35 : 0.24;
-      if (caster) this.fx.charge(() => this.hand(a.rig, true), id === 'priest' ? 0xffcb52 : 0xff43ad, windup);
+      if (caster) this.fx.charge(() => this.hand(a.rig, true), shotType(id) === 'magic' ? 0xffcb52 : 0xff43ad, windup);
       await this.engine.wait(windup);
       const from = this.hand(a.rig, true);
       const travel = this.fx.attack(from, at, id, a.u.count);
@@ -1032,7 +1255,7 @@ export class CombatScreen implements View {
 
   private async animSpell(side: number, s: SpellDef, x: number, y: number, hits: Hit[]) {
     const rig = this.heroRigs[side]!;
-    const unit = [...this.units.values()].find((v) => v.u.x === x && v.u.y === y && !v.u.dead);
+    const unit = this.units.get(this.c.unitAt(x,y)?.uid ?? -1);
     const victim = hits.length === 1 && s.kind === 'damage' ? this.units.get(hits[0].uid) : unit;
     const at = victim && s.kind !== 'area' ? this.centerOf(victim) : this.tilePos(x, y, 0.61);
     this.faceTarget(rig, at);
@@ -1081,7 +1304,7 @@ export class CombatScreen implements View {
       <p>${won ? 'The enemy has been defeated.' : r.fled === this.humanSide ? 'Your hero flees the battlefield.' : 'Your army has been destroyed.'}</p>
       <div class="losses"><b>${names[this.humanSide]} lost</b><div class="army">${list(this.humanSide)}</div></div>
       <div class="losses"><b>${names[1 - this.humanSide]} lost</b><div class="army">${list(1 - this.humanSide)}</div></div>
-      ${won && hero ? `<p>${hero.name} gains <b>${r.xp[this.humanSide]}</b> experience.</p>` : ''}`;
+      ${won && hero ? `<p>${hero.name} gains <b>${earnedXp(hero,r.xp[this.humanSide])}</b> experience.</p>` : ''}`;
     await dialog<void>({
       title: won ? 'Victory!' : 'Defeat',
       body,
@@ -1090,6 +1313,8 @@ export class CombatScreen implements View {
   }
 
   private dispose() {
+    this.fieldMaterial.dispose();
+    for (const prop of [...this.ramparts,...this.siegeProps]) prop.geometry.dispose();
     this.fx.dispose();
     this.engine.canvas.removeEventListener('pointerleave', this.leaveField);
     this.engine.canvas.removeEventListener('pointercancel', this.leaveField);
@@ -1100,7 +1325,14 @@ export class CombatScreen implements View {
     }
     this.scene.traverse((o) => {
       if (o instanceof THREE.InstancedMesh) o.dispose();
+      if (o instanceof THREE.DirectionalLight) o.shadow.dispose();
+      if (o instanceof THREE.LineSegments) {
+        o.geometry.dispose();
+        if (!Array.isArray(o.material)) o.material.dispose();
+      }
     });
+    this.marker.geometry.dispose();
+    (this.marker.material as THREE.Material).dispose();
     for (const t of this.tiles) {
       t.geometry.dispose();
       (t.material as THREE.Material).dispose();
@@ -1108,6 +1340,7 @@ export class CombatScreen implements View {
   }
 
   update(dt: number) {
+    this.tide.value+=dt;
     this.time += dt;
     const keys = this.engine.keys;
     if (this.engine.inputEnabled()) {
@@ -1144,10 +1377,18 @@ export class CombatScreen implements View {
       }
     }
     for (const r of this.heroRigs) r?.update(dt * this.engine.speed);
+    if (this.c.walls[GATE]) {
+      const gate = this.ramparts[GATE];
+      const open = [...this.units.values()].some(v => !v.u.dead && v.u.side &&
+        Math.abs(v.holder.position.x - WALL - 0.5) < v.u.size / 2 + 0.48 &&
+        Math.abs(v.holder.position.z - 5) < v.u.size / 2 + 1);
+      gate.position.y = lerp(gate.position.y, open ? -1.5 : 0, Math.min(1,dt*18));
+    }
     this.fx.update(dt * this.engine.speed);
     if (this.marker.visible) {
       const s = 1 + Math.sin(this.time * 5) * 0.07;
-      this.marker.scale.set(s, s, 1);
+      const size = this.current?.kind === 'unit' ? this.current.unit.size : 1;
+      this.marker.scale.set(s * size, s * size, 1);
     }
   }
 }

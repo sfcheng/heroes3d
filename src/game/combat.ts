@@ -19,6 +19,13 @@ export interface BattleSetup {
   def: BattleSide;
   terrain: number;
   town: boolean;
+  fortification?: number;
+  deployment?: Deployment;
+}
+
+export interface Deployment {
+  side: number;
+  slots: Record<number, { x: number; y: number }>;
 }
 
 export interface BattleResult {
@@ -37,6 +44,8 @@ export interface Effect {
 }
 
 export interface CUnit {
+  size: number;
+  waited: boolean;
   uid: number;
   side: number;
   slot: number;
@@ -59,6 +68,11 @@ export interface CUnit {
 
 export type Actor = { kind: 'unit'; unit: CUnit } | { kind: 'hero'; side: number };
 
+// Heroes have negative keys so they share the same queue as creature stacks.
+const actorKey = (a: Actor) => a.kind === 'hero' ? -1 - a.side : a.unit.uid;
+type Initiative = { actor: Actor; init: number; atb: number };
+type Round = { number: number; acted: Set<number>; waiting: number[]; bonus?: number };
+
 export interface Hit {
   uid: number;
   dmg: number;
@@ -67,7 +81,17 @@ export interface Hit {
   dead: boolean;
 }
 
+export const WALL = 7;
+export const GATE = 2;
+export function gaps(a: {x:number; y:number; size:number}, b: {x:number; y:number; size?:number}) {
+  const gap = (p: number, q: number) => Math.max(0, q - p - a.size + 1, p - q - (b.size ?? 1) + 1);
+  return [gap(a.x,b.x), gap(a.y,b.y)];
+}
+export const touches = (a: CUnit, b: {x:number; y:number; size?:number}) => Math.max(...gaps(a,b)) <= 1;
+
 export type CEvent =
+  | { t: 'bombard'; section: number; broken: boolean }
+  | ({ t: 'tower'; section: number } & Hit)
   | { t: 'move'; uid: number; path: { x: number; y: number }[]; fly: boolean }
   | ({ t: 'strike'; from: number; ranged: boolean; lucky: boolean; retaliation: boolean } & Hit)
   | ({ t: 'heroStrike'; side: number } & Hit)
@@ -91,6 +115,15 @@ export class Combat {
   units: CUnit[] = [];
   heroes: (Hero | null)[];
   heroAtb = [0, 0];
+  private round: Round = { number: 1, acted: new Set(), waiting: [] };
+  get roundNumber() { return this.round.number; }
+  get extraAction() { return this.bonusActive; }
+  private bonusActive = false;
+  private heroWaited = [false, false];
+  fort: number;
+  walls: number[] = [];
+  siegeTarget = GATE;
+  private siegeTime = 0;
   obstacles = new Set<number>();
   over = false;
   winner = -1;
@@ -98,11 +131,20 @@ export class Combat {
 
   constructor(setup: BattleSetup, rng: Rng) {
     this.setup = setup;
+    this.fort = setup.town ? setup.fortification ?? 1 : 0;
+    if (setup.town) this.walls = [1,1,this.fort >= 2 ? 2 : 1,1,1];
     this.rng = rng;
     this.heroes = [setup.att.hero, setup.def.hero];
     [setup.att, setup.def].forEach((sd, side) => {
       const stacks = sd.army.map((s, slot) => ({ s, slot })).filter((e) => e.s && e.s.n > 0);
+      const sizes = stacks.map(({ s }) => CREATURES[s!.id].abilities.includes('large') ? 2 : 1);
+      let row = 0, depth = 0;
       stacks.forEach((e, i) => {
+        const size = sizes[i];
+        if (row + size > CH) { depth += 2; row = 0; }
+        const free = Math.max(0, CH - row - sizes.slice(i).reduce<number>((a, b) => a + b, 0));
+        if (stacks.length === 1) row = 4;
+        else if (i) row += Math.round(free / (stacks.length - i));
         const def = CREATURES[e.s!.id];
         this.units.push({
           uid: this.units.length,
@@ -112,8 +154,9 @@ export class Combat {
           count: e.s!.n,
           start: e.s!.n,
           hp: def.hp,
-          x: side === 0 ? 0 : CW - 1,
-          y: stacks.length === 1 ? 4 : Math.round((i * (CH - 1)) / (stacks.length - 1)),
+          size, waited: false,
+          x: side === 0 ? depth : CW - depth - size,
+          y: row,
           atb: rnd(rng) * 0.25,
           shots: def.shots,
           retaliated: false,
@@ -123,26 +166,72 @@ export class Combat {
           morale: sd.hero ? heroMorale(sd.hero) : 0,
           luck: sd.hero ? heroLuck(sd.hero) : 0,
         });
+        row += size;
       });
       this.heroAtb[side] = rnd(rng) * 0.25;
     });
     if (!setup.town) {
       const n = Math.floor(rnd(rng) * 4);
       for (let k = 0; k < n; k++) {
-        this.obstacles.add((1 + Math.floor(rnd(rng) * (CH - 2))) * CW + 3 + Math.floor(rnd(rng) * (CW - 6)));
+        this.obstacles.add((1 + Math.floor(rnd(rng) * (CH - 2))) * CW + 4 + Math.floor(rnd(rng) * (CW - 8)));
       }
     }
+    if (setup.deployment) this.deploy(setup.deployment);
     this.checkOver();
+  }
+
+  formation(side: number): Deployment {
+    const slots: Deployment['slots'] = {};
+    for (const u of this.units) if (u.side === side) slots[u.slot] = { x: u.x, y: u.y };
+    return { side, slots };
+  }
+
+  /** Use the rear two files, plus the second rank if the army cannot fit in ten rows. */
+  deploymentDepth(side: number) {
+    return this.units.reduce((n, u) => n + (u.side === side ? u.size : 0), 0) > CH ? 4 : 2;
+  }
+
+  /** Validate the complete arrangement before changing any stack. No RNG or army reordering. */
+  deploy({ side, slots }: Deployment, preview = false) {
+    if (side !== 0 && side !== 1) return false;
+    const depth = this.deploymentDepth(side);
+    const from = side ? CW - depth : 0;
+    const troops = this.units.filter(u => u.side === side);
+    const occupied = new Set(this.obstacles);
+    for (const u of troops) {
+      const point = slots[u.slot];
+      if (!point || !Number.isInteger(point.x) || !Number.isInteger(point.y)) return false;
+      const {x,y} = point;
+      if (x < from || x + u.size > from + depth || y < 0 || y + u.size > CH) return false;
+      for (let j = y; j < y + u.size; j++) for (let i = x; i < x + u.size; i++) {
+        const index = j * CW + i;
+        if (occupied.has(index) || (i === WALL && this.walls[j >> 1])) return false;
+        occupied.add(index);
+      }
+    }
+    if (!preview) for (const u of troops) {
+      u.x = slots[u.slot].x;
+      u.y = slots[u.slot].y;
+    }
+    return true;
   }
 
   // ---------- queries ----------
 
   unitAt(x: number, y: number): CUnit | undefined {
-    return this.units.find((u) => !u.dead && u.x === x && u.y === y);
+    return this.units.find((u) => !u.dead && x >= u.x && x < u.x + u.size && y >= u.y && y < u.y + u.size);
+  }
+
+  fits(x: number, y: number, u: CUnit) {
+    for (let j = y; j < y + u.size; j++)
+      for (let i = x; i < x + u.size; i++)
+        if (this.blocked(i,j,u)) return false;
+    return true;
   }
 
   blocked(x: number, y: number, self?: CUnit): boolean {
     if (x < 0 || y < 0 || x >= CW || y >= CH) return true;
+    if (x === WALL && this.walls[y >> 1] && !(self?.side === 1 && (y >> 1) === GATE)) return true;
     if (this.obstacles.has(y * CW + x)) return true;
     const u = this.unitAt(x, y);
     return !!u && u !== self;
@@ -172,7 +261,7 @@ export class Combat {
     if (this.isFlyer(u)) {
       for (let y = 0; y < CH; y++) {
         for (let x = 0; x < CW; x++) {
-          if (this.blocked(x, y, u)) continue;
+          if (!this.fits(x, y, u)) continue;
           const dx = Math.abs(x - u.x), dy = Math.abs(y - u.y);
           const d = Math.max(dx, dy) + 0.5 * Math.min(dx, dy);
           if (d > 0 && d <= sp) out.set(y * CW + x, { cost: d, prev: start });
@@ -190,8 +279,9 @@ export class Combat {
       const cx = c % CW, cy = (c / CW) | 0;
       for (const [dx, dy] of DIRS8) {
         const nx = cx + dx, ny = cy + dy;
-        if (this.blocked(nx, ny, u)) continue;
-        const nc = cost[c] + (dx && dy ? 1.5 : 1);
+        if (!this.fits(nx, ny, u)) continue;
+        const moat = this.fort >= 2 && !u.side && dx > 0 && nx + u.size === WALL && (ny < 4 || ny + u.size > 6);
+        const nc = cost[c] + (dx && dy ? 1.5 : 1) + (moat ? 2 : 0);
         if (nc > sp) continue;
         const ni = ny * CW + nx;
         if (nc < cost[ni]) {
@@ -220,12 +310,14 @@ export class Combat {
   /** Tiles from which the unit can hit the target in melee this turn. */
   attackSpots(u: CUnit, t: CUnit, reach: Map<number, { cost: number; prev: number }>) {
     const out: { x: number; y: number; cost: number }[] = [];
-    for (const [dx, dy] of DIRS8) {
-      const x = t.x + dx, y = t.y + dy;
-      if (x === u.x && y === u.y) out.push({ x, y, cost: 0 });
-      else {
-        const r = reach.get(y * CW + x);
-        if (r && x >= 0 && y >= 0 && x < CW && y < CH) out.push({ x, y, cost: r.cost });
+    for (let y = t.y - u.size; y <= t.y + t.size; y++) {
+      for (let x = t.x - u.size; x <= t.x + t.size; x++) {
+        if (x < 0 || y < 0 || x + u.size > CW || y + u.size > CH) continue;
+        if (x === u.x && y === u.y) out.push({x,y,cost:0});
+        else {
+          const r = reach.get(y * CW + x);
+          if (r) out.push({x,y,cost:r.cost});
+        }
       }
     }
     return out;
@@ -234,23 +326,59 @@ export class Combat {
   canShoot(u: CUnit) {
     if (u.shots <= 0) return false;
     return !this.units.some(
-      (e) => !e.dead && e.side !== u.side && Math.abs(e.x - u.x) <= 1 && Math.abs(e.y - u.y) <= 1,
+      (e) => !e.dead && e.side !== u.side && touches(e,u),
     );
+  }
+
+  longRange(a: CUnit, t: CUnit) {
+    return !a.def.abilities.includes('trueAim') && Math.hypot(...gaps(a, t)) > 6;
+  }
+
+  canRetaliate(attacker: CUnit, target: CUnit) {
+    return !target.dead && !attacker.def.abilities.includes('noRetaliation') &&
+      (!target.retaliated || target.def.abilities.includes('unlimitedRetaliation'));
+  }
+
+  attackValue(u: CUnit) {
+    const h = this.heroes[u.side];
+    return u.def.attack + (h ? heroStat(h, 'atk') : 0);
+  }
+
+  defenseValue(u: CUnit) {
+    const h = this.heroes[u.side];
+    const base = u.def.defense + (h ? heroStat(h, 'def') : 0) + this.eff(u, 'stoneskin');
+    return u.defending ? base * 1.3 : base;
+  }
+
+  areaTargets(x: number, y: number) {
+    return this.units.filter(u => !u.dead && touches(u, {x,y}));
+  }
+
+  breathTarget(a: CUnit, t: CUnit, x: number, y: number) {
+    if (!a.def.abilities.includes('breath')) return;
+    const beyond = (p:number, q:number) => p + a.size <= q ? q + t.size : p >= q + t.size ? q - 1 : Math.max(p,q);
+    const v = this.unitAt(beyond(x,t.x), beyond(y,t.y));
+    return v === a ? undefined : v;
   }
 
   damage(a: CUnit, t: CUnit, o: { ranged?: boolean; moved?: number }, mode: 'roll' | 'avg'): number {
     const ah = this.heroes[a.side], th = this.heroes[t.side];
-    const A = a.def.attack + (ah ? heroStat(ah, 'atk') : 0);
-    let D = t.def.defense + (th ? heroStat(th, 'def') : 0) + this.eff(t, 'stoneskin');
-    if (t.defending) D *= 1.3;
+    const traits = a.def.abilities;
+    const A = this.attackValue(a), D = this.defenseValue(t) * (traits.includes('piercing') ? 0.65 : 1);
     const { minDmg, maxDmg } = a.def;
     const per = this.has(a, 'bless') ? maxDmg
       : this.has(a, 'curse') ? minDmg
       : mode === 'roll' ? minDmg + rnd(this.rng) * (maxDmg - minDmg)
       : (minDmg + maxDmg) / 2;
     let dmg = per * a.count * (A >= D ? 1 + 0.05 * (A - D) : 1 / (1 + 0.05 * (D - A)));
+    if (traits.includes('fury') && unitHp(a)*2 < a.start*a.def.hp) dmg *= 1.25;
+    if (traits.includes('giantSlayer') && t.size === 2) dmg *= 1.2;
+    if (traits.includes('rend') && unitHp(t) < t.start*t.def.hp) dmg *= 1.25;
+    if (!o.ranged && t.def.abilities.includes('steadfast')) dmg *= 0.85;
     if (o.ranged) {
-      if (Math.hypot(a.x - t.x, a.y - t.y) > 6) dmg *= 0.5;
+      if (this.longRange(a, t)) dmg *= 0.5;
+      // Stone battlements shelter defenders until their section falls.
+      if (this.fort && !a.side && a.x + a.size <= WALL && t.x > WALL && this.walls[t.y >> 1]) dmg *= 0.7;
       if (t.def.abilities.includes('largeShield')) dmg *= 0.5;
       if (ah) dmg *= 1 + 0.12 * (ah.skills.archery ?? 0);
     } else {
@@ -290,7 +418,7 @@ export class Combat {
   // ---------- turn order ----------
 
   private participants() {
-    const list: { actor: Actor; init: number; atb: number }[] = [];
+    const list: Initiative[] = [];
     for (const u of this.units) {
       if (!u.dead) list.push({ actor: { kind: 'unit', unit: u }, init: this.initOf(u), atb: u.atb });
     }
@@ -302,18 +430,60 @@ export class Combat {
     return list;
   }
 
-  private static step(list: { actor: Actor; init: number; atb: number }[]) {
-    let best = list[0], bestT = Infinity;
-    for (const p of list) {
+  /** Both the live battle and preview advance this same round scheduler. */
+  private static step(list: Initiative[], round: Round) {
+    if (round.bonus !== undefined) {
+      const best = list.find(p => actorKey(p.actor) === round.bonus);
+      round.bonus = undefined;
+      if (best) return { best, elapsed: 0, bonus: true };
+    }
+    let ready = list.filter(p => !round.acted.has(actorKey(p.actor)));
+    if (!ready.length) {
+      // Waiting moves an activation to the tail without advancing the siege clock.
+      while (round.waiting.length) {
+        const key = round.waiting.shift();
+        const best = list.find(p => actorKey(p.actor) === key);
+        if (best) return { best, elapsed: 0, bonus: false };
+      }
+      round.acted.clear();
+      round.number++;
+      ready = list;
+    }
+    let best = ready[0], bestT = Infinity;
+    for (const p of ready) {
       const t = Math.max(0, 1 - p.atb) / p.init;
       if (t < bestT - 1e-9 || (Math.abs(t - bestT) <= 1e-9 && p.init > best.init)) {
         best = p;
         bestT = t;
       }
     }
-    for (const p of list) p.atb += bestT * p.init;
+    for (const p of list) p.atb = Math.min(1, p.atb + bestT * p.init);
     best.atb = 1;
-    return best;
+    round.acted.add(actorKey(best.actor));
+    return { best, elapsed: bestT, bonus: false };
+  }
+
+  hasTower(section: number) {
+    return !!this.walls[section] && ((this.fort >= 2 && section === 0) || (this.fort === 3 && section === 4));
+  }
+
+  // Siege engines act on the same clock as a base-initiative hero.
+  private siegeVolley(ev: CEvent[]) {
+    const section = [this.siegeTarget,GATE,1,3,0,4].find(i => this.walls[i]);
+    if (section === undefined) return;
+    const broken = --this.walls[section] === 0;
+    ev.push({t:'bombard',section,broken});
+    ev.push({t:'log',text:(section === GATE ? 'Gate' : 'Wall') + (broken ? ' breached!' : ' damaged.')});
+    if (broken) this.siegeTarget = [GATE,1,3,0,4].find(i => this.walls[i]) ?? -1;
+    for (const tower of [0,4]) {
+      if (!this.hasTower(tower)) continue;
+      const target = this.units.filter(u => !u.dead && !u.side).sort((a,b) => b.x - a.x)[0];
+      if (!target) break;
+      const dmg = 12 + this.fort * 3;
+      const killed = this.hurt(target,dmg);
+      ev.push({t:'tower',section:tower,uid:target.uid,dmg,killed,left:target.count,dead:target.dead});
+      ev.push({t:'log',text:'Tower hits ' + target.def.plural + ' for ' + dmg + '.'});
+    }
   }
 
   /** Advances the initiative bar and returns whoever acts next (null when the battle is over). */
@@ -321,13 +491,22 @@ export class Combat {
     for (let guard = 0; guard < 500; guard++) {
       if (this.checkOver()) return null;
       const list = this.participants();
-      const best = Combat.step(list);
+      const { best, elapsed, bonus } = Combat.step(list, this.round);
+      this.bonusActive = bonus;
       for (const p of list) {
         if (p.actor.kind === 'unit') p.actor.unit.atb = p.atb;
         else this.heroAtb[p.actor.side] = p.atb;
       }
+      this.siegeTime += elapsed * HERO_INIT;
+      if (this.setup.town && this.siegeTime >= 1) {
+        this.siegeTime -= 1;
+        this.siegeVolley(ev);
+        if (this.checkOver()) return null;
+        if (best.actor.kind === 'unit' && best.actor.unit.dead) continue;
+      }
       if (best.actor.kind === 'hero') return best.actor;
       const u = best.actor.unit;
+      if (u.waited || bonus) return best.actor;
       u.defending = false;
       u.retaliated = false;
       for (const e of u.effects) e.turns--;
@@ -348,15 +527,16 @@ export class Combat {
   preview(n: number, current?: Actor | null): Actor[] {
     const list = this.participants();
     const out: Actor[] = [];
+    const round = { ...this.round, acted: new Set(this.round.acted), waiting: [...this.round.waiting] };
     if (current) {
-      const cur = list.find((p) =>
-        p.actor.kind === current.kind &&
-        (p.actor.kind === 'unit' ? p.actor.unit === (current as { unit: CUnit }).unit : p.actor.side === (current as { side: number }).side));
+      const key = actorKey(current);
+      round.acted.add(key);
+      const cur = list.find(p => actorKey(p.actor) === key);
       if (cur) cur.atb = 0;
     }
     if (!list.length) return out;
     for (let k = 0; k < n; k++) {
-      const b = Combat.step(list);
+      const { best: b } = Combat.step(list, round);
       b.atb = 0;
       out.push(b.actor);
     }
@@ -399,19 +579,20 @@ export class Combat {
   }
 
   private finish(u: CUnit, ev: CEvent[]) {
+    u.waited = false;
     u.atb = 0;
-    if (!u.dead && u.morale > 0 && rnd(this.rng) < 0.1 * u.morale) {
-      u.atb = 0.5;
+    if (!this.checkOver() && !this.bonusActive && !u.dead && u.morale > 0 && rnd(this.rng) < 0.1 * u.morale) {
+      this.round.bonus = u.uid;
       ev.push({ t: 'morale', uid: u.uid, good: true });
-      ev.push({ t: 'log', text: `${unitName(u)} are inspired by high morale!` });
+      ev.push({ t: 'log', text: `${unitName(u)} gain an immediate action from high morale!` });
     }
-    this.checkOver();
+    this.bonusActive = false;
   }
 
   move(u: CUnit, x: number, y: number): CEvent[] {
     const ev: CEvent[] = [];
     const reach = this.reach(u);
-    if (reach.has(y * CW + x)) {
+    if (this.fits(x,y,u) && reach.has(y * CW + x)) {
       ev.push({ t: 'move', uid: u.uid, path: this.pathTo(u, x, y, reach), fly: this.isFlyer(u) });
       u.x = x;
       u.y = y;
@@ -422,6 +603,7 @@ export class Combat {
 
   attack(u: CUnit, t: CUnit, fx: number, fy: number): CEvent[] {
     const ev: CEvent[] = [];
+    if (!this.fits(fx,fy,u) || !touches(t,{x:fx,y:fy,size:u.size}) || t.dead || t.side === u.side) return [];
     let moved = 0;
     if (fx !== u.x || fy !== u.y) {
       const reach = this.reach(u);
@@ -433,12 +615,9 @@ export class Combat {
       u.y = fy;
     }
     this.strike(u, t, ev, { moved });
-    if (u.def.abilities.includes('breath')) {
-      const v = this.unitAt(t.x + (t.x - u.x), t.y + (t.y - u.y));
-      if (v && v !== u) this.strike(u, v, ev, {});
-    }
-    if (!t.dead && !u.def.abilities.includes('noRetaliation') &&
-      (!t.retaliated || t.def.abilities.includes('unlimitedRetaliation'))) {
+    const secondary = this.breathTarget(u, t, u.x, u.y);
+    if (secondary) this.strike(u, secondary, ev, {});
+    if (this.canRetaliate(u,t)) {
       t.retaliated = true;
       this.strike(t, u, ev, { retaliation: true });
     }
@@ -449,14 +628,22 @@ export class Combat {
 
   shoot(u: CUnit, t: CUnit): CEvent[] {
     const ev: CEvent[] = [];
+    if (!this.canShoot(u) || u.side === t.side || t.dead) return [];
     u.shots--;
     this.strike(u, t, ev, { ranged: true });
     this.finish(u, ev);
     return ev;
   }
 
+  canWait(a: Actor) {
+    return !this.bonusActive && (a.kind === 'unit' ? !a.unit.dead && !a.unit.waited : !this.heroWaited[a.side]);
+  }
+
   wait(u: CUnit): CEvent[] {
-    u.atb = 0.5;
+    if (!this.canWait({kind:'unit', unit:u})) return [];
+    u.waited = true;
+    this.round.acted.add(u.uid);
+    this.round.waiting.push(u.uid);
     return [{ t: 'note', uid: u.uid, text: 'Wait' }];
   }
 
@@ -468,7 +655,11 @@ export class Combat {
   }
 
   heroWait(side: number): CEvent[] {
-    this.heroAtb[side] = 0.5;
+    const actor: Actor = {kind:'hero', side};
+    if (!this.canWait(actor)) return [];
+    this.heroWaited[side] = true;
+    this.round.acted.add(actorKey(actor));
+    this.round.waiting.push(actorKey(actor));
     return [];
   }
 
@@ -479,6 +670,7 @@ export class Combat {
     const killed = this.hurt(t, dmg);
     ev.push({ t: 'heroStrike', side, uid: t.uid, dmg, killed, left: t.count, dead: t.dead });
     ev.push({ t: 'log', text: `${this.heroes[side]!.name} strikes ${whom} for ${dmg} damage${killed ? `, ${killed} perish` : ''}.` });
+    this.heroWaited[side] = false;
     this.heroAtb[side] = 0;
     this.checkOver();
     return ev;
@@ -490,6 +682,7 @@ export class Combat {
     const ev: CEvent[] = [];
     if (h.mana < s.mana || !this.validTarget(side, s, x, y)) return ev;
     h.mana -= s.mana;
+    this.heroWaited[side] = false;
     this.heroAtb[side] = 0;
     const hits: Hit[] = [];
     ev.push({ t: 'spell', side, spell: s.id, x, y, hits });
@@ -504,9 +697,7 @@ export class Combat {
     const target = this.unitAt(x, y);
     if (s.kind === 'damage') zap(target!);
     else if (s.kind === 'area') {
-      for (const u of this.units) {
-        if (!u.dead && Math.abs(u.x - x) <= 1 && Math.abs(u.y - y) <= 1) zap(u);
-      }
+      for (const u of this.areaTargets(x, y)) zap(u);
     } else if (s.kind === 'heal') {
       const t = target!;
       const cap = (s.revive ? t.start : t.count) * t.def.hp;

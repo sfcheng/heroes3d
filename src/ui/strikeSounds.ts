@@ -17,6 +17,8 @@ export function strikeSound(model: ModelSpec, ranged = false): StrikeSound {
         return { motion: 'step', impact: 'hoof', pitch: 0.87 };
       case 'wolf':
         return { motion: 'snarl', impact: 'bite', pitch: model.glowEyes ? 0.78 : 1.04 };
+      case 'tiger':
+        return { motion: 'snarl', impact: 'claw', pitch: 0.72 };
       case 'eagle':
         return { motion: 'wingbeat', impact: 'claw', pitch: 0.92 };
       case 'dragon':
@@ -42,7 +44,7 @@ export function strikeSound(model: ModelSpec, ranged = false): StrikeSound {
         ? { motion: 'sweep', impact: 'bladeHeavy', pitch: model.halo ? 1.1 : 0.86 }
         : { motion: 'swing', impact: 'blade', pitch: 1 };
     default:
-      if (model.head === 'bare') return { motion: 'rush', impact: 'slam', pitch: 0.8 };
+      if (model.head === 'bare' || model.head === 'boughs') return { motion: 'rush', impact: 'slam', pitch: 0.8 };
       if (model.wings) return { motion: 'wingbeat', impact: 'claw', pitch: 1.26 };
       return { motion: 'rush', impact: 'hide', pitch: 0.84 };
   }

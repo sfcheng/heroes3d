@@ -3,6 +3,7 @@ import { ARTIFACTS, type ArtifactDef } from '../data/heroes';
 import { ARMY_SLOTS, type Army, type Cost, type Hero, type Resources, type StatId, RES_IDS } from './types';
 
 export const emptyArmy = (): Army => new Array(ARMY_SLOTS).fill(null);
+export const BOAT_COST = { wood: 10, gold: 1000 } as const;
 export const armyCount = (a: Army) => a.reduce((s, x) => s + (x ? x.n : 0), 0);
 export const armyPower = (a: Army) => a.reduce((s, x) => s + (x ? CREATURES[x.id].power * x.n : 0), 0);
 
@@ -26,7 +27,7 @@ export function copyArmy(dst: Army, src: Army) {
 
 /** Move or merge a stack, or swap two different stacks. Reject the whole
  * operation if it would leave a hero with no troops. */
-export function transferTroops(from: Army, i: number, to: Army, j: number, count: number): string | null {
+export function transferTroops(from: Army, i: number, to: Army, j: number, count: number, allowEmpty = false): string | null {
   const source = from[i], target = to[j];
   if (!source || target === undefined || !Number.isInteger(count) || count < 1 || count > source.n)
     return 'Invalid transfer';
@@ -37,7 +38,7 @@ export function transferTroops(from: Army, i: number, to: Army, j: number, count
     to[j] = source;
     return null;
   }
-  if (from !== to && count === armyCount(from)) return 'Each hero needs at least one troop';
+  if (!allowEmpty && from !== to && count === armyCount(from)) return 'Each hero needs at least one troop';
   to[j] = { id: source.id, n: (target?.n ?? 0) + count };
   source.n -= count;
   if (!source.n) from[i] = null;
@@ -56,6 +57,7 @@ export const heroStat = (h: Hero, s: StatId) => h[s] + artifactBonus(h, s);
 export const heroLuck = (h: Hero) => (h.skills.luck ?? 0) + artifactBonus(h, 'luck');
 export const heroMorale = (h: Hero) => (h.skills.leadership ?? 0) + artifactBonus(h, 'morale');
 export const maxMana = (h: Hero) => 10 * heroStat(h, 'kn');
+export const earnedXp = (hero: Hero, base: number) => Math.round(base * (1 + 0.15 * (hero.skills.wisdom ?? 0)));
 
 export function maxMove(h: Hero): number {
   let slowest = 8;
