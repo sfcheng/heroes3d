@@ -14,6 +14,7 @@ import { visitSite } from './ui/adventureSites';
 import { costHtml, dialog, message, modalOpen } from './ui/dom';
 import { chestDialog, openHeroScreen } from './ui/heroScreen';
 import { showArtifact } from './ui/artifacts';
+import { inspectOnHold } from './ui/dialog';
 import { mapAction, mapCursors } from './ui/adventureCursors';
 import boatIcon from './art/boat.webp';
 import { levelUpDialog } from './ui/levelUp';
@@ -39,6 +40,7 @@ export class App {
   /** True while a move, a battle or the enemy turn is being played out. */
   busy = false;
   private inTown = false;
+  private replayControl?: AbortController;
   private sel: number | null = null;
   private planned: PathStep[] | null = null;
   private dests = new Map<number, Destination>();
@@ -107,7 +109,7 @@ export class App {
     this.mapView = view;
     this.adv.onTileClick = (x, y, e) => {
       if (this.busy || this.inTown) return;
-      if (e.button === 2) this.hud.inspect(x, y);
+      if (e.button === 2) inspectOnHold(e, () => this.hud.inspect(x, y));
       else this.tileClick(x, y);
     };
     this.adv.onTileHover = (x, y) => {
@@ -179,7 +181,10 @@ export class App {
         return build;
       },
       chest: (hero, gold, xp) => chestDialog(hero, gold, xp),
-      artifactFound: (hero, id) => showArtifact(id, hero.name),
+      artifactFound: (hero, id) => {
+        sfx('artifact');
+        return showArtifact(id, hero.name);
+      },
       levelUp: (hero, lu) => levelUpDialog(hero, lu),
       message: (title, text) => message(title, text),
       toast: (text, x, y, cue = 'pickup') => {
@@ -382,6 +387,10 @@ export class App {
 
   private key(e: KeyboardEvent) {
     if (e.defaultPrevented || e.isComposing || e.altKey) return;
+    if (this.replayControl && e.code === 'Escape') {
+      this.replayControl.abort();
+      return;
+    }
     if ((e.ctrlKey || e.metaKey) && e.code === 'KeyS' && !e.shiftKey) {
       e.preventDefault();
       if (!e.repeat && !this.busy && !this.inTown && this.save()) this.hud.log('Game saved.');
@@ -411,6 +420,7 @@ export class App {
         break;
       }
       case 'KeyU': this.toggleLevel(); break;
+      case 'KeyV': void this.replayEnemyMoves(); break;
       case 'KeyC': if (this.hero) this.select(this.hero); break;
       case 'Escape': this.openMenu(); break;
     }
@@ -465,6 +475,29 @@ export class App {
     if (!this.hero) this.select(this.game.activeHeroesOf(0)[0] ?? null);
     this.replan();
     this.refresh();
+  }
+
+  async replayEnemyMoves() {
+    if (this.busy || this.inTown || modalOpen()) return;
+    const trails = this.game.state.lastEnemyMoves;
+    if (!trails?.length) {
+      this.hud.log('No enemy movement seen last turn.');
+      return;
+    }
+    this.busy = true;
+    const control = this.replayControl = new AbortController();
+    this.adv.showPath(null, 0);
+    this.hud.update();
+    const bar = this.hud.replayBar(() => control.abort());
+    try {
+      await this.adv.replay(trails, control.signal, (i) => bar.show(trails[i], i + 1, trails.length));
+    } finally {
+      bar.close();
+      this.replayControl = undefined;
+      this.busy = false;
+      this.adv.showPath(this.planned, this.route?.today ?? 0);
+      this.hud.update();
+    }
   }
 
   async endTurn() {

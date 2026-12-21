@@ -14,6 +14,7 @@ import {
   T_ROAD,
   T_SAND,
   T_WATER,
+  type EnemyTrail,
   type Hero,
   type MapObj,
 } from '../game/types';
@@ -47,6 +48,8 @@ import { foliage, leaves } from './foliage';
 
 import { levelAt, T_ASH, T_CAVERN, T_LAVA, T_MARSH, T_PORT, T_SNOW, T_STAIRS } from '../game/types';
 import { caveGate, disposeScenery, foundryModel, harborModel, passageModel, sailingShip } from './models';
+
+type MapHero = Pick<Hero, 'id' | 'owner' | 'defId' | 'x' | 'y'>;
 
 interface Node {
   obj: THREE.Object3D;
@@ -99,6 +102,7 @@ export class AdventureView implements View {
   private decorMeshes: THREE.InstancedMesh[] = [];
   private nodes = new Map<string, Node>();
   private moving = new Set<number>();
+  replayMarker: { heroId: number; owner: number; x: number; y: number } | null = null;
   private objects = new THREE.Group();
   private sun = new THREE.DirectionalLight(0xffedcd, 3.12);
   private tide = { value: 0 };
@@ -527,8 +531,12 @@ export class AdventureView implements View {
     const map = this.game.state.map;
     const { w } = map;
     // Moving heroes and newly created models need visibility even on unchanged terrain.
-    for (const node of this.nodes.values()) {
-      node.obj.visible = !!ex[node.y * w + node.x] && levelAt(map, node.y) === this.level;
+    const hidden = this.replayMarker && 'h' + this.replayMarker.heroId;
+    const actor = this.replayMarker && this.nodes.get('h-1');
+    const occupiedBoat = actor && 'boat' + (actor.y * w + actor.x);
+    for (const [key, node] of this.nodes) {
+      node.obj.visible = key !== hidden && key !== occupiedBoat &&
+        !!ex[node.y * w + node.x] && levelAt(map, node.y) === this.level;
     }
     let count = 0;
     for (let i = 0; i < ex.length; i++) count += ex[i];
@@ -710,7 +718,7 @@ export class AdventureView implements View {
   }
 
   /** Animates one step of a hero between neighbouring tiles. */
-  async animateStep(hero: Hero, fx: number, fy: number, tx: number, ty: number, durationScale = 1): Promise<void> {
+  async animateStep(hero: MapHero, fx: number, fy: number, tx: number, ty: number, durationScale = 1): Promise<void> {
     const node = this.heroNode(hero);
     const map=this.game.state.map;
     const moored = this.nodes.get('boat'+(ty*map.w+tx));
@@ -748,10 +756,52 @@ export class AdventureView implements View {
     else this.updateFog();
   }
 
-  private heroNode(h:Hero) {
+  // A separate model can replay even a hero who died later in the turn.
+  // Never relocate live heroes, invoke game actions or expose unseen steps.
+  async replay(trails: EnemyTrail[], signal: AbortSignal, announce: (index: number) => void) {
+    const { w } = this.game.state.map;
+    const { target, yaw, pitch, dist } = this.cam;
+    const origin = target.clone();
+    const point = (tile: number) => ({ x: tile % w, y: Math.floor(tile / w) });
+    try {
+      for (const [i, trail] of trails.entries()) {
+        if (signal.aborted) break;
+        const { heroId, owner, defId, tiles } = trail;
+        const start = point(tiles[0]);
+        this.replayMarker = { heroId, owner, ...start };
+        const actor = { id: -1, owner, defId, ...start };
+        const node = this.heroNode(actor);
+        node.obj.position.copy(this.tilePos(start.x, start.y));
+        this.focus(start.x, start.y, true);
+        this.updateFog();
+        announce(i);
+        await this.engine.wait(.3);
+        for (const tile of tiles.slice(1)) {
+          if (signal.aborted) break;
+          const { x, y } = actor;
+          Object.assign(actor, point(tile));
+          await this.animateStep(actor, x, y, actor.x, actor.y, 1.3);
+          this.replayMarker.x = actor.x;
+          this.replayMarker.y = actor.y;
+        }
+        if (!signal.aborted) await this.engine.wait(.35);
+      }
+    } finally {
+      this.replayMarker = null;
+      const node = this.nodes.get('h-1');
+      if (node) this.removeNode(node);
+      this.nodes.delete('h-1');
+      this.focus(origin.x - .5, origin.z - .5, true);
+      Object.assign(this.cam, { yaw, pitch, dist });
+      target.copy(origin);
+      this.updateFog();
+    }
+  }
+
+  private heroNode(h: MapHero) {
     const {map,players}=this.game.state;
     const sea=map.terrain[h.y*map.w+h.x]===T_WATER;
-    return this.ensure('h'+h.id,h.owner+(sea?'ship':'horse'),h.x,h.y,()=>{
+    return this.ensure('h'+h.id,h.owner+(sea?'ship':h.defId),h.x,h.y,()=>{
       const color=players[h.owner].color;
       if (sea) {
         const obj=sailingShip(color);
@@ -875,6 +925,10 @@ export class AdventureView implements View {
 
   onPointerDown(e: PointerEvent) {
     this.cam.pointerDown(e);
+    if (e.button === 2) {
+      const t = this.pick(e);
+      if (t) this.onTileClick(t.x, t.y, e);
+    }
   }
 
   onPointerMove(e: PointerEvent) {
@@ -900,7 +954,7 @@ export class AdventureView implements View {
   }
 
   onClick(e: PointerEvent) {
-    if (e.button !== 0 && e.button !== 2) return;
+    if (e.button !== 0) return;
     const t = this.pick(e);
     if (t) this.onTileClick(t.x, t.y, e);
   }
@@ -914,7 +968,7 @@ export class AdventureView implements View {
   update(dt: number) {
     this.time += dt;
     const keys = this.engine.keys;
-    if (this.engine.inputEnabled()) {
+    if (!this.replayMarker && this.engine.inputEnabled()) {
       const sp = this.cam.dist * 1.1 * dt;
       let right = 0,
         fwd = 0;

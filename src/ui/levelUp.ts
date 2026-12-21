@@ -4,6 +4,7 @@ import { heroStat } from '../game/rules';
 import { PLAYER_COLORS, STAT_NAMES, type Hero, type StatId } from '../game/types';
 import { heroPortrait } from '../render/portraits';
 import { bindDetails, h, openModal } from './dom';
+import { showHeldDetails } from './dialog';
 import { upgradeIcon } from './illustrations';
 import './levelUp.css';
 
@@ -33,6 +34,7 @@ function details(
     <p>${description}</p>`,
   );
   panel.setAttribute('aria-label', title);
+  if (showHeldDetails(panel)) return;
   panel.querySelector('button')!.onclick = () => panel.close();
   panel.onclick = (event) => {
     if (event.target !== panel) return;
@@ -89,7 +91,7 @@ export function levelUpDialog(hero: Hero, lu: LevelUp): Promise<string> {
       </div>
       <h4>Choose a skill</h4>
       <div class="skill-choices"></div>
-      <footer><i aria-hidden="true"></i>Right-click for details</footer>`,
+      <footer><i aria-hidden="true"></i>Hold right-click for details</footer>`,
     );
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-modal', 'true');

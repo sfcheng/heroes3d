@@ -4,7 +4,7 @@ import { armyCount, maxMove } from '../game/rules';
 import { RES_IDS, RES_NAMES, type Town } from '../game/types';
 import { heroPortrait } from '../render/portraits';
 import { armyRow, dialog, h, hex, resIcon } from './dom';
-import { buildingIcon } from './illustrations';
+import { townIcon } from './illustrations';
 import { campaignTotals } from './epilogue';
 
 /** Enter a town directly from the new week's reinforcement report. */
@@ -16,8 +16,7 @@ export async function weekReport(app: App, month: number, week: number) {
   for (const t of towns) {
     const troops = g.weeklyGrowth(t).map(stack=>({...stack,id:g.trainedRank(t,stack.id)}));
     const item = h('div', 'week-town');
-    const level = ['hall4', 'hall3', 'hall2', 'hall1'].find((id) => t.buildings.includes(id))!;
-    const icon = h('button', 'week-enter', buildingIcon(t.faction, level));
+    const icon = h('button', 'week-enter', townIcon(t));
     const caption = h('span', '', t.name);
     caption.append(h('small', '', '+' + armyCount(troops) + ' recruits'));
     icon.append(caption);
@@ -86,7 +85,7 @@ export async function kingdom(app: App) {
           : 'Need resources';
     const guard = g.townHero(t);
     const troops = armyCount(guard?.army ?? t.garrison);
-    link(castles, h('i', 'castle'), t.name, status + ' · ' + available + ' recruits · ' + troops + ' stationed', () =>
+    link(castles, h('span', 'realm-town', townIcon(t)), t.name, status + ' · ' + available + ' recruits · ' + troops + ' stationed', () =>
       app.openTown(t),
     );
   }

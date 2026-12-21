@@ -35,6 +35,7 @@ const levels = {
   ...variedLevels,
   click: 0.048,
   pickup: 0.087,
+  artifact: 0.075,
   gallop: 0.128,
   sailing: 0.105,
   dimension: .106,
@@ -213,7 +214,7 @@ export function prepareSounds(scene: 'land' | 'voyage' | 'battle') {
   const names: Sfx[] = scene === 'battle'
     ? ['battleVictory', 'lose', ...Object.keys(variedLevels) as Sfx[], 'haven', 'inferno', 'priest', 'succubus', 'boom',
        'arrow', 'bolt', 'fireball', 'meteor', 'haste', 'slow', 'bless', 'stoneskin', 'curse', 'heal', 'resurrect']
-    : ['gallop', 'turn', 'pickup', 'treasure', 'experience', 'levelUp', 'build','dimension'];
+    : ['gallop', 'turn', 'pickup', 'artifact', 'treasure', 'experience', 'levelUp', 'build','dimension'];
   if (scene === 'voyage') names.push('sailing', 'moor', 'haste');
   for (const name of names) void sample(bus, name);
 }

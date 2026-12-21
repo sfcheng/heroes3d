@@ -35,7 +35,10 @@ for (const [i, f] of FACTIONS.entries()) {
     assert.equal(u.baseId, c.id);
     assert.equal(u.tier, c.tier);
     assert(u.attack > c.attack && u.defense > c.defense && u.hp > c.hp && u.power > c.power);
-    assert.equal(new Set(u.abilities).size, c.abilities.length + (u.id === 'seraph' ? 2 : 1));
+    assert.equal(new Set(u.abilities).size, c.abilities.length + 1);
+    for (const rank of [c, u]) {
+      assert.equal(rank.abilities.includes('noRetaliation'), ['hellhound', 'sprite', 'vampire'].includes(c.id), rank.id);
+    }
     assert.notDeepEqual(c.model, u.model);
     if (c.tier !== 1) {
       assert(!g.build(town, project.id));
@@ -195,7 +198,7 @@ for (const [i, f] of FACTIONS.entries()) {
   const mana = hero.mana;
   assert.equal(c.gracePower(caster), 300);
   assert.equal(c.gracePower(angel), 0);
-  assert(caster.def.abilities.includes('noRetaliation'));
+  assert(c.canRetaliate(caster, enemy));
   assert.deepEqual(c.divineGrace(caster, ally), []);
   enemy.hp--;
   assert.deepEqual(c.divineGrace(caster, enemy), []);

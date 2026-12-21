@@ -3,7 +3,7 @@ import { upgradeIcon } from './illustrations';
 import { RES_IDS, RES_NAMES, type Army, type Cost, type ResId, type Resources } from '../game/types';
 import { creaturePortrait } from '../render/portraits';
 
-import { dialog, h } from './dialog';
+import { dialog, h, inspectOnHold } from './dialog';
 export { confirmDialog, dialog, h, message, modalOpen, openModal, uiRoot } from './dialog';
 
 export const resIcon = (id: ResId) => `<i class="res res-${id}" title="${RES_NAMES[id]}"></i>`;
@@ -29,10 +29,9 @@ export function creatureTip(id: string): string {
 
 export function bindDetails(button: HTMLButtonElement, inspect: () => void) {
   button.setAttribute('aria-keyshortcuts', 'Shift+F10');
-  button.oncontextmenu = (event) => {
-    event.preventDefault();
-    inspect();
-  };
+  button.addEventListener('pointerdown', (event) => {
+    if (event.button === 2) inspectOnHold(event, inspect);
+  });
   button.onkeydown = (event) => {
     if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
       event.preventDefault();

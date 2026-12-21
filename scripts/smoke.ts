@@ -359,6 +359,31 @@ function checkMaps() {
   assert(MAPS.length >= 10 && layouts.size === MAPS.length, 'expected distinct maps');
 }
 
+async function checkReplay() {
+  const g = Game.create({ seed: 42, difficulty: 1 });
+  const s = g.state, enemy = g.heroesOf(1)[0], w = s.map.w;
+  const tile = (x: number) => 4 * w + x;
+  s.objects = [];
+  s.current = 1;
+  s.lastEnemyMoves = [];
+  enemy.x = 2;
+  enemy.y = 4;
+  for (let x = 2; x <= 8; x++) {
+    s.map.terrain[tile(x)] = T_SAND;
+    s.players[0].explored[tile(x)] = [2, 3, 6, 7].includes(x) ? 1 : 0;
+  }
+  await g.moveHero(enemy, [3, 4, 5, 6, 7, 8].map(x => ({ x, y: 4, cost: 100, total: (x - 2) * 100 })), true);
+  s.current = 0;
+  const tracks = s.lastEnemyMoves.map(m => m.tiles);
+  assert(JSON.stringify(tracks) === JSON.stringify([[tile(2), tile(3)], [tile(6), tile(7)]]), 'replay crossed fog');
+  assert(decodeSave(encodeSave(s, null))?.state.lastEnemyMoves?.length === 2, 'enemy replay save');
+  s.lastEnemyMoves[0].tiles.push(tile(4));
+  assert(!decodeSave(encodeSave(s, null)), 'replay exposed hidden position');
+  s.players[0].explored.fill(0);
+  await g.endTurn();
+  assert(s.lastEnemyMoves.length === 0, 'stale enemy replay');
+}
+
 async function campaign(source: number | Scenario, days: number, verbose: boolean) {
   const g = typeof source === 'number' ? Game.create({ seed: source, difficulty: 1 }) : Game.create({ scenario: source, difficulty: 1 });
   const s = g.state;
@@ -445,7 +470,7 @@ function battles() {
 }
 
 function strikeSounds() {
-  const files = new Set<string>(['flyby', 'hit', 'gallop', 'sailing', 'moor', 'treasure', 'experience', 'levelUp', 'battleVictory']);
+  const files = new Set<string>(['flyby', 'hit', 'gallop', 'sailing', 'moor', 'treasure', 'artifact', 'experience', 'levelUp', 'battleVictory']);
   for (const { model, shots, id } of CREATURE_LIST) {
     const melee = strikeSound(model);
     files.add(melee.motion).add(melee.impact).add(contactSound(model, false));
@@ -742,6 +767,7 @@ checkFactions();
 checkPlanning();
 checkMarketAndTurns();
 await checkSieges();
+await checkReplay();
 const verbose = process.argv.includes('-v');
 await checkMeetings();
 await checkRivals();

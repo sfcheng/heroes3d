@@ -1,4 +1,4 @@
-import { STAT_NAMES, type FactionId, type ResId } from '../game/types';
+import { STAT_NAMES, type FactionId, type ResId, type Town } from '../game/types';
 import './illustrations.css';
 
 // Fixed atlas order, independent of the order of hero spells and town upgrades.
@@ -77,3 +77,8 @@ export const buildingIcon = (faction: FactionId, id: string): string => {
   const first = { sylvan: 0, necropolis: 12, academy: 24 }[faction];
   return tile('structure-art civic ' + faction, first + structures.indexOf(id), 6, 6);
 };
+
+export function townIcon(town: Town) {
+  const hall = ['hall4', 'hall3', 'hall2'].find((id) => town.buildings.includes(id)) ?? 'hall1';
+  return buildingIcon(town.faction, hall);
+}

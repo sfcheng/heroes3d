@@ -139,6 +139,21 @@ function valid(s: GameState) {
   )
     return false;
   const owner = (n: number) => integer(n, 0, s.players.length - 1);
+  if (s.lastEnemyMoves !== undefined) {
+    let total = 0;
+    if (!list(s.lastEnemyMoves, trail => {
+      if (!integer(trail.heroId, 1, s.nextId - 1) || !owner(trail.owner) || !trail.owner ||
+          !known(HEROES, trail.defId) || !Array.isArray(trail.tiles) || !trail.tiles.length) return false;
+      total += trail.tiles.length;
+      return total <= 4096 && trail.tiles.every((tile, i) => {
+        if (!integer(tile, 0, w*h - 1) || !s.players[0].explored[tile]) return false;
+        if (!i) return true;
+        const prev = trail.tiles[i-1];
+        return Math.floor(prev/(w*w)) === Math.floor(tile/(w*w)) &&
+          Math.max(Math.abs(tile%w - prev%w), Math.abs(Math.floor(tile/w) - Math.floor(prev/w))) === 1;
+      });
+    })) return false;
+  }
   const ids = new Set<number>();
   const placed = ({ id, x, y }: { id: number; x: number; y: number }) => {
     if (!integer(id, 1, s.nextId - 1) || ids.has(id) || !integer(x, 0, w - 1) || !integer(y, 0, h - 1)) return false;

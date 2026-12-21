@@ -8,7 +8,7 @@ type Rank = [
   name: string,
   plural: string,
   dwelling: string,
-  trait: string | string[],
+  trait: string,
   gold: number,
   attack: number,
   defense: number,
@@ -23,9 +23,9 @@ const ranks: Rank[] = [
   ['griffin', 'sungriffin', 'Sun Griffin', 'Sun Griffins', 'Sunspire', 'jousting', 100, 3, 2, 8, 0xe8bb68, 0xfff4db],
   ['priest', 'bishop', 'Bishop', 'Bishops', 'Grand Cathedral', 'magicResist', 220, 2, 3, 17, 0xfff3cd, 0xe1ae34],
   ['cavalier', 'paladin', 'Paladin', 'Paladins', 'Paladin Court', 'steadfast', 500, 3, 4, 26, 0xf7f1df, 0x254ea3],
-  ['angel', 'seraph', 'Seraph', 'Seraphim', 'Sanctum of Dawn', ['noRetaliation', 'divineGrace'], 1200, 4, 5, 50, 0xfff9ec, 0xffca55],
+  ['angel', 'seraph', 'Seraph', 'Seraphim', 'Sanctum of Dawn', 'divineGrace', 1200, 4, 5, 50, 0xfff9ec, 0xffca55],
 
-  ['imp', 'sparkimp', 'Cinder Imp', 'Cinder Imps', 'Ember Furnace', 'noRetaliation', 15, 2, 1, 2, 0x741635, 0xf34a1b],
+  ['imp', 'sparkimp', 'Cinder Imp', 'Cinder Imps', 'Ember Furnace', 'magicResist', 15, 2, 1, 2, 0x741635, 0xf34a1b],
   ['demon', 'brimstone', 'Brimstone Guard', 'Brimstone Guards', 'Brimstone Gate', 'fury', 20, 2, 2, 4, 0x412530, 0xdc4714],
   ['hellhound', 'ashhound', 'Ash Hound', 'Ash Hounds', 'Cinder Pens', 'rend', 45, 3, 1, 4, 0x241620, 0xff4811],
   ['succubus', 'matriarch', 'Flame Matriarch', 'Flame Matriarchs', 'Court of Embers', 'noMeleePenalty', 105, 3, 2, 8, 0x5a0c26, 0xff7544],
@@ -35,7 +35,7 @@ const ranks: Rank[] = [
 
   ['sprite', 'bloom', 'Bloom Fairy', 'Bloom Fairies', 'Blossom Spring', 'magicResist', 16, 1, 2, 2, 0xe04988, 0xfcb2e7],
   ['longbow', 'sharpshooter', 'Sharpshooter', 'Sharpshooters', 'Hawkeye Lodge', 'trueAim', 30, 2, 1, 3, 0x193b2c, 0x477436],
-  ['timberwolf', 'frostwolf', 'Silver Wolf', 'Silver Wolves', 'Moonlit Den', 'noRetaliation', 50, 2, 2, 5, 0xeaf1fa, 0x8cb2c6],
+  ['timberwolf', 'frostwolf', 'Silver Wolf', 'Silver Wolves', 'Moonlit Den', 'rend', 50, 2, 2, 5, 0xeaf1fa, 0x8cb2c6],
   ['druid', 'elder', 'Grove Elder', 'Grove Elders', 'Oracle Grove', 'piercing', 110, 2, 3, 8, 0x597d23, 0xeeca62],
   ['pegasus', 'windrunner', 'Windrunner', 'Windrunners', 'Cloud Palace', 'jousting', 240, 3, 2, 16, 0xfffcf1, 0x0eac81],
   ['treant', 'ancient', 'Forest Ancient', 'Forest Ancients', 'Heartwood', 'steadfast', 520, 2, 4, 40, 0x47321a, 0x80bd43],
@@ -43,7 +43,7 @@ const ranks: Rank[] = [
 
   ['skeleton', 'boneguard', 'Bone Guard', 'Bone Guards', 'Ossuary', 'largeShield', 10, 1, 2, 2, 0x573466, 0xc6af90],
   ['zombie', 'revenant', 'Revenant', 'Revenants', 'Plague Vault', 'steadfast', 20, 1, 2, 6, 0x36233e, 0x9abb6a],
-  ['ghost', 'wraith', 'Wraith', 'Wraiths', 'Veil Chapel', 'noRetaliation', 45, 2, 2, 4, 0x143753, 0x3ae2dc],
+  ['ghost', 'wraith', 'Wraith', 'Wraiths', 'Veil Chapel', 'piercing', 45, 2, 2, 4, 0x143753, 0x3ae2dc],
   ['vampire', 'count', 'Blood Count', 'Blood Counts', 'Crimson Court', 'fury', 120, 3, 2, 10, 0x3c162d, 0x15101f],
   ['lich', 'archlich', 'Archlich', 'Archliches', 'Soul Reliquary', 'piercing', 245, 3, 2, 15, 0x301e55, 0xcc9a43],
   ['dreadknight', 'voidknight', 'Void Knight', 'Void Knights', 'Void Stables', 'magicResist', 540, 3, 3, 32, 0x171226, 0x5cebdc],
@@ -53,7 +53,7 @@ const ranks: Rank[] = [
   ['gargoyle', 'obsidian', 'Obsidian Gargoyle', 'Obsidian Gargoyles', 'Obsidian Roost', 'largeShield', 25, 1, 3, 4, 0x464962, 0xa6b8d0],
   ['bronze', 'colossus', 'Brass Colossus', 'Brass Colossi', 'Royal Foundry', 'steadfast', 55, 2, 3, 6, 0xd19245, 0x51ffff],
   ['mage', 'archmage', 'Archmage', 'Archmages', 'Astral Library', 'trueAim', 125, 3, 2, 7, 0x142e7b, 0x305abc],
-  ['djinn', 'sultan', 'Djinn Sultan', 'Djinn Sultans', 'Sultan’s Palace', 'noRetaliation', 240, 3, 2, 15, 0x24467c, 0xf8f2dc],
+  ['djinn', 'sultan', 'Djinn Sultan', 'Djinn Sultans', 'Sultan’s Palace', 'giantSlayer', 240, 3, 2, 15, 0x24467c, 0xf8f2dc],
   ['moonfang', 'suntiger', 'Solar Tiger', 'Solar Tigers', 'Solar Garden', 'giantSlayer', 550, 3, 3, 28, 0xfff5de, 0x735633],
   ['titan', 'thunderlord', 'Thunder Lord', 'Thunder Lords', 'Thunder Spire', 'piercing', 1200, 5, 3, 50, 0x162f5f, 0xffc95e],
 ];

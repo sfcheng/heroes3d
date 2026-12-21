@@ -30,6 +30,7 @@ import { isSfx, sfx, type Sfx } from '../ui/audio';
 import { attacks, meleeCursor, spellCursor, type CombatCursor } from '../ui/combatCursors';
 import { contactSound, strikeSound, type StrikeSound } from '../ui/strikeSounds';
 import { bindDetails, dialog, h, hex, inspectCreature, uiRoot } from '../ui/dom';
+import { inspectOnHold } from '../ui/dialog';
 import { disposeSprite, floatText, OrbitCam, textSprite, type Engine, type View } from './engine';
 import { siegeCart, moatBanks, siegeSection, BAKED_MATERIAL, heroSpec, mat, Rig, rockGeometry, treeGeometry } from './models';
 import { groundMaterial, repeatUVs } from './textures';
@@ -716,6 +717,11 @@ export class CombatScreen implements View {
 
   onPointerDown(e: PointerEvent) {
     this.cam.pointerDown(e);
+    if (e.button === 2) {
+      const tile = this.pick(e);
+      const unit = tile && this.c.unitAt(tile.x, tile.y);
+      if (unit) inspectOnHold(e, () => inspectCreature(unit.def.id));
+    }
     if (e.button === 1 || e.button === 2) {
       this.leaveField();
       this.setCursor('grabbing');

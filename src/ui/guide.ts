@@ -21,8 +21,9 @@ const pages = {
     [
       upgradeIcon('wisdom'),
       'Inspect',
-      'Right-click an enemy hero to scout their army. Inspect stacks, sites and upgrades with right-click or Shift + F10.',
+      'Hold the right mouse button to scout an enemy or inspect a site, stack or upgrade. Shift + F10 keeps details open.',
     ],
+    [upgradeIcon('logistics'), 'Replay', 'Watch enemy movement seen last turn. Press Esc to stop.', 'V'],
     [
       upgradeIcon('luck'),
       'Meet an ally',
@@ -127,6 +128,7 @@ const pages = {
   Keys: [
     [upgradeIcon('leadership'), 'Hero', 'Open hero sheet · Center camera · Next hero', 'H', 'C', 'N'],
     [upgradeIcon('logistics'), 'Route', 'Follow route · Cancel route', 'M', 'Backspace'],
+    [upgradeIcon('logistics'), 'Enemy movement', 'Replay last turn · Stop replay', 'V', 'Esc'],
     [upgradeIcon('sorcery'), 'Rotate', 'Adventure map · Battlefield', 'Q / R', 'Q / E'],
     [
       buildingIcon('haven', 'hall3'),

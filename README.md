@@ -19,7 +19,8 @@ Open the local address printed by Vite. The in-game guide is available from the 
 | --- | --- |
 | Plan a route | Click a destination |
 | Travel or cancel | Click again or press **M** to travel. **Backspace** cancels |
-| Inspect a unit or upgrade | Right-click its icon or focus it and press **Shift+F10** |
+| Inspect a unit or upgrade | Hold the right mouse button for a popup near the cursor. **Shift+F10** keeps details open. |
+| Replay visible enemy movements | **V** or **Replay** below the minimap. **Esc** or **Stop** returns to your previous view. |
 | Open hero, town, spellbook or kingdom | **H**, **T**, **B**, **K** |
 | Cycle or center heroes | **N**, **C** |
 | View the other map level | **U** on two-level maps |
@@ -43,7 +44,11 @@ Each player can own one Capitol. If you capture a Capitol and already own one, t
 
 ## Elite troops
 
-Each faction has seven dwelling upgrades. Open a dwelling or the main hall and select **Upgrade**. Each project uses the town’s construction for the day. Right-click the icon, use **Shift+F10** or choose **ⓘ** to compare ranks.
+Each faction has seven dwelling upgrades. Open a dwelling or the main hall and select **Upgrade**. Each project uses the town’s construction for the day. A green check beside the town’s portrait marks it until the next day. Hold the right mouse button on the icon, use **Shift+F10** or choose **ⓘ** to compare ranks.
+
+Replays show only enemy positions visible during the last AI turn. Fog, portals and changes of map layer split the recording into separate sightings. Saves retain the most recent turn even with instant enemy movement enabled.
+
+Only the Hell Hound, Sprite and Vampire lines prevent enemy retaliation in melee. Cinder Imps gain Magic Resistance, Silver Wolves gain Rend, Wraiths gain Piercing and Djinn Sultans gain Giant Slayer.
 
 Recruits join the visiting hero, then the stationed hero if the gate is empty. With neither hero present, troops join the town garrison. In the upgraded dwelling, choose the standard or elite portrait. Both ranks draw on the same weekly supply. **Recruit all** uses the selected ranks, defaulting to elite where available.
 

@@ -110,6 +110,7 @@ const cues = {
   sailing: [5.5, 'Seamless nautical travel loop from aboard a fast medieval sailing boat. Continuous foaming bow wave rushing and splashing past the wooden hull, gentle timber creaking and soft taut canvas sail flutters in the breeze. Close realistic water foley, no engines, birds or music.'],
   moor: [1.25, 'A little wooden sailing boat nudges a timber dock with a hollow soft knock, rope creak, then a short splash of water lapping against the hull. Natural close foley, no engines or music.'],
   pickup: [0.7, 'Several real gold coins clink rapidly into a leather pouch, bright satisfying metallic jingle.'],
+  artifact: [1.65, 'A gentle enchanted relic discovery chime. Two soft ascending plucked harp notes with a delicate shimmering crystal overtone that rings out and fades. Warm, quietly joyful, intimate and clear. No percussion, whoosh, orchestra or voices.'],
   turn: [0.8, 'A new dawn signaled by two delicate resonant bronze handbell notes.'],
   build: [0.9, 'Two quick wooden mallet knocks, clink of construction tools and timber settling.'],
   win: [1.8, 'Short triumphant medieval French horn fanfare, rising three notes resolving in a bright brass chord.'],

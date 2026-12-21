@@ -175,6 +175,14 @@ export interface CampaignStats {
   recruited: number;
 }
 
+/** One uninterrupted sighting, in map tile order. The hero may since have fallen. */
+export interface EnemyTrail {
+  heroId: number;
+  defId: string;
+  owner: number;
+  tiles: number[];
+}
+
 export interface GameState {
   version: number;
   seed: number;
@@ -194,6 +202,7 @@ export interface GameState {
   /** Human player's totals. Legacy saves start tracking on the day they resume. */
   stats?: CampaignStats;
   usedHeroes: string[];
+  lastEnemyMoves?: EnemyTrail[];
 }
 
 export const PLAYER_COLORS = [0x2f6fe0, 0xd03030, 0x209c57, 0xb34ed9];

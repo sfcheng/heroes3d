@@ -10,6 +10,68 @@ export const uiRoot = () => document.getElementById('ui')!;
 let modals = 0;
 export const modalOpen = () => modals > 0;
 
+// Only details created synchronously by this press use the floating view.
+let inspecting: PointerEvent | undefined;
+let dismissInspection: (() => void) | undefined;
+
+export function inspectOnHold(event: PointerEvent, inspect: () => void) {
+  event.preventDefault();
+  dismissInspection?.();
+  inspecting = event;
+  try {
+    inspect();
+  } finally {
+    inspecting = undefined;
+  }
+}
+
+export function showHeldDetails(panel: HTMLElement, onClose?: () => void) {
+  const press = inspecting;
+  if (!press) return false;
+  inspecting = undefined;
+  panel.classList.add('held-details');
+  panel.inert = true;
+  if (panel instanceof HTMLDialogElement) panel.open = true;
+  document.body.append(panel);
+  const { clientX: x, clientY: y } = press;
+  const place = (p: number, size: number, limit: number) => {
+    if (p + size + 24 <= limit) return p + 16;
+    if (p >= size + 24) return p - size - 16;
+    return Math.max(8, Math.min(limit - size - 8, p - size / 2));
+  };
+  panel.style.left = place(x, panel.offsetWidth, innerWidth) + 'px';
+  panel.style.top = place(y, panel.offsetHeight, innerHeight) + 'px';
+
+  const controller = new AbortController();
+  const options = { capture: true, signal: controller.signal };
+  const close = () => {
+    controller.abort();
+    panel.remove();
+    dismissInspection = undefined;
+    onClose?.();
+  };
+  dismissInspection = close;
+  window.addEventListener('pointerup', e => { if (e.pointerId === press.pointerId) close(); }, options);
+  window.addEventListener('mouseup', e => { if (e.button === 2) close(); }, options);
+  window.addEventListener('pointercancel', close, options);
+  window.addEventListener('blur', close, options);
+  window.addEventListener('resize', close, options);
+  document.addEventListener('visibilitychange', close, options);
+  window.addEventListener('pointermove', e => {
+    // Right-drag still rotates the camera.
+    if (e.pointerId === press.pointerId && (!(e.buttons & 2) ||
+        (press.target instanceof HTMLCanvasElement && Math.hypot(e.clientX - x, e.clientY - y) >= 6))) close();
+  }, options);
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      close();
+    }
+  }, options);
+  return true;
+}
+
 export interface DialogButton<T> {
   label: string;
   value: T;
@@ -36,6 +98,7 @@ export function dialog<T>(o: {
     if (typeof o.body === 'string') body.innerHTML = o.body;
     else body.append(o.body);
     box.append(body);
+    if ('escape' in o && showHeldDetails(box, () => resolve(o.escape as T))) return;
     const row = h('div', 'modal-buttons');
     const finish = (value: T) => {
       if (!box.isConnected) return;

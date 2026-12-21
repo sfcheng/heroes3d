@@ -1,20 +1,20 @@
 import type { App } from '../app';
 import { tips } from '../core/preferences';
 import { showControls } from './guide';
-import { FACTION_NAMES, levelAt, terrainInk, T_CAVERN, T_STAIRS, T_PORT } from '../game/types';
+import { FACTION_NAMES, levelAt, playerColorName, terrainInk, T_CAVERN, T_STAIRS, T_PORT, type EnemyTrail } from '../game/types';
 import { scoutingReport } from './scouting';
 import { mapAction } from './adventureCursors';
 import { doorLabel, habitats, habitatGrowth } from '../game/sites';
 import { DOOR_COST } from '../game/path';
 import { CREATURES } from '../data/creatures';
-import { ARTIFACTS } from '../data/heroes';
+import { ARTIFACTS, HEROES } from '../data/heroes';
 import { artifactIcon } from './artifacts';
 import { armyPower, BOAT_COST, dateOf, heroPower, heroStat, maxMana, maxMove, quantityWord, weekOf } from '../game/rules';
 import {
   D_TREE, NEUTRAL_COLOR, RES_IDS, RES_NAMES, STAT_NAMES, T_DIRT, T_MOUNTAIN, T_ROAD, T_SAND, T_WATER,
 } from '../game/types';
 import { creaturePortrait, heroPortrait } from '../render/portraits';
-import { mineIcon, spellIcon, upgradeIcon } from './illustrations';
+import { mineIcon, spellIcon, townIcon, upgradeIcon } from './illustrations';
 import { openSpellbook } from './spellbook';
 import { kingdom } from './kingdom';
 import { armyRow, bindDetails, costHtml, dialog, h, hex, movement, resIcon, uiRoot } from './dom';
@@ -184,7 +184,13 @@ export class Hud {
     this.buttons.end.classList.add('primary');
     const roster = h('div', 'roster');
     roster.append(this.heroList, this.townList, this.panel, this.tip);
-    side.append(this.mini, layer, roster, actions);
+    const tools = h('div', 'map-tools');
+    const replay = this.buttons.replay = h('button', 'btn small', '↻ Replay <kbd>V</kbd>');
+    replay.setAttribute('aria-keyshortcuts', 'V');
+    replay.setAttribute('aria-label', 'Replay visible enemy movement');
+    replay.onclick = () => void app.replayEnemyMoves();
+    tools.append(replay, layer);
+    side.append(this.mini, tools, roster, actions);
     const plans = h('div', 'plans');
     plans.append(this.warning, this.routeEl);
 
@@ -223,6 +229,28 @@ export class Hud {
   banner(text: string | null) {
     this.bannerEl.style.display = text ? 'block' : 'none';
     if (text) this.bannerEl.textContent = text;
+  }
+
+  replayBar(stop: () => void) {
+    const bar = h('div', 'banner replay-bar');
+    const face = h('img');
+    face.alt = '';
+    const label = h('span');
+    label.setAttribute('aria-live', 'polite');
+    const exit = h('button', 'btn small', '■ Stop');
+    exit.title = 'Stop replay (Esc)';
+    exit.onclick = stop;
+    bar.append(face, label, exit);
+    uiRoot().append(bar);
+    return {
+      show: (trail: EnemyTrail, index: number, total: number) => {
+        const player = this.app.game.state.players[trail.owner];
+        face.src = heroPortrait(trail.defId, player.color);
+        face.style.borderColor = hex(player.color);
+        label.textContent = `Replay ${index}/${total} · ${playerColorName(player)} · ${HEROES[trail.defId].name}`;
+      },
+      close: () => bar.remove(),
+    };
   }
 
   inspect(x: number, y: number) {
@@ -334,7 +362,7 @@ export class Hud {
       town && !g.stats.built ? 'Press T to visit your town. Open the hall to build.' :
       town && !g.stats.recruited && g.recruitmentPlan(town).total > 0 ? 'Open a dwelling in town to recruit troops.' :
       hero.move === maxMove(hero) ? 'Click a chest or a road to plan your first move.' :
-      'Right-click a creature to check its threat.';
+      'Hold right-click on a creature to check its threat.';
     this.tip.append(bar,h('span','',text));
   }
 
@@ -344,6 +372,9 @@ export class Hud {
     const s = g.state, p = g.human;
     this.el.inert = app.busy;
     this.buttons.layer.hidden=s.map.levels!==2;
+    const replay = this.buttons.replay;
+    replay.disabled = !s.lastEnemyMoves?.length;
+    replay.title = replay.disabled ? 'No enemy movement seen last turn' : 'Replay enemy movement from last turn (V)';
     this.buttons.layer.textContent=app.adv.level ? '✦ Underground ⇅' : '☀ Surface ⇅';
     this.warning.textContent = g.townsOf(0).length ? '' : '⚑ Capture a town · ' + (7 - p.noTownDays) + ' days left';
     this.showRoute();
@@ -371,9 +402,19 @@ export class Hud {
     }
     this.townList.innerHTML = '';
     for (const t of g.townsOf(0)) {
-      const card = h('button', 'card town', `<span class="castle"></span><span>${t.name}</span>${t.built ? '' : '<em title="You can still build here today">!</em>'}`);
-      card.setAttribute('aria-label',t.name);
-      card.title = `${t.name} - open the town screen (T)`;
+      const card = h('button', 'card town', townIcon(t));
+      const name = h('span', 'town-label');
+      name.textContent = t.name;
+      card.append(name);
+      if (t.built) {
+        const check = h('span', 'town-built');
+        check.setAttribute('aria-hidden', 'true');
+        card.append(check);
+      }
+      const status = t.built ? 'Built today' : 'Nothing built today';
+      const label = `${t.name} · ${FACTION_NAMES[t.faction]} · ${status}`;
+      card.setAttribute('aria-label', label);
+      card.title = label + ' · Open town (T)';
       card.onclick = () => app.openTown(t);
       this.townList.append(card);
     }
@@ -483,8 +524,9 @@ export class Hud {
       c.fillStyle = color(t.owner);
       c.fillRect((t.x - 1) * k, (t.y - 2) * k, 3 * k, 2 * k);
     }
+    const marker = app.adv.replayMarker;
     for (const hero of s.heroes) {
-      if (hero.stationedAt !== undefined) continue;
+      if (hero.stationedAt !== undefined || hero.id === marker?.heroId) continue;
       if (!ex[hero.y * w + hero.x]) continue;
       c.beginPath();
       c.arc((hero.x + 0.5) * k, (hero.y + 0.5) * k, k * 0.95, 0, Math.PI * 2);
@@ -492,6 +534,14 @@ export class Hud {
       c.fill();
       c.lineWidth = 1.5;
       c.strokeStyle = hero.id === app.hero?.id ? '#ffe680' : '#ffffff';
+      c.stroke();
+    }
+    if (marker) {
+      c.beginPath();
+      c.arc((marker.x + .5) * k, (marker.y + .5) * k, Math.max(4, k), 0, Math.PI * 2);
+      c.fillStyle = color(marker.owner);
+      c.fill();
+      c.strokeStyle = '#ffe89a';
       c.stroke();
     }
     const t = app.adv.cam.target, r = app.adv.cam.dist * 0.45;

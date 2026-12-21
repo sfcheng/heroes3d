@@ -515,7 +515,7 @@ export class Game {
       hero.x = st.x;
       hero.y = st.y;
       this.reveal(hero.owner, st.x, st.y, s.map.terrain[st.y * s.map.w + st.x] === T_WATER ? VISION + 3 : VISION);
-      await this.hooks.heroStep?.(hero, fx, fy, st.x, st.y, st.door);
+      await this.heroStep(hero, fx, fy, st.x, st.y, st.door);
       if (town) {
         await this.visitTown(hero, town);
         break;
@@ -740,7 +740,7 @@ export class Game {
     this.state.players[hero.owner].noTownDays = 0;
     hero.x = town.x;
     hero.y = town.y;
-    await this.hooks.heroStep?.(hero, fx, fy, town.x, town.y);
+    await this.heroStep(hero, fx, fy, town.x, town.y);
     this.reveal(hero.owner, town.x, town.y - 1, VISION + 2);
     const notice = downgrade ? ' Capitol downgraded to City Hall.' : '';
     if (this.isHuman(prev)) await this.hooks.message?.('Town lost', `${hero.name} has captured ${town.name}!${notice}`);
@@ -1124,9 +1124,32 @@ export class Game {
 
   // ---------- turns ----------
 
+  private heroStep(hero: Hero, fx: number, fy: number, tx: number, ty: number, door = false) {
+    const { current, map, lastEnemyMoves } = this.state;
+    if (lastEnemyMoves && current === hero.owner && current !== this.human.id) {
+      // Record only what the player could see then. Never join segments through
+      // fog, a portal or a change of map layer, even if later fully explored.
+      const from = fy * map.w + fx, to = ty * map.w + tx;
+      const seen = this.human.explored;
+      const start = (tile: number) => {
+        const trail = { heroId: hero.id, defId: hero.defId, owner: hero.owner, tiles: [tile] };
+        lastEnemyMoves.push(trail);
+        return trail;
+      };
+      let trail = lastEnemyMoves.at(-1);
+      if (seen[from] && (trail?.heroId !== hero.id || trail.tiles.at(-1) !== from)) trail = start(from);
+      if (seen[to]) {
+        if (seen[from] && trail && !door && levelAt(map, fy) === levelAt(map, ty)) trail.tiles.push(to);
+        else start(to);
+      }
+    }
+    return this.hooks.heroStep?.(hero, fx, fy, tx, ty, door);
+  }
+
   /** Ends the human's turn: every AI player moves, then a new day dawns. */
   async endTurn(): Promise<void> {
     const s = this.state;
+    s.lastEnemyMoves = [];
     for (const p of s.players) {
       if (!p.ai || !p.alive || s.winner !== null) continue;
       s.current = p.id;

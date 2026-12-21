@@ -20,7 +20,7 @@ export function artifactButton(id: string) {
     await showArtifact(id);
     button.focus();
   };
-  bindDetails(button, inspect);
+  bindDetails(button, () => showArtifact(id));
   button.onclick = inspect;
   return button;
 }
