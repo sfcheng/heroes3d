@@ -181,66 +181,33 @@ export function withdrawal(c: Combat, side: number): 'flee' | 'offer' | null {
   return 'flee';
 }
 
-/** Pause on the AI's actual activation. A refusal resumes that turn and rules out another request. */
-function* simulate(c: Combat): Generator<number, BattleResult, boolean> {
-  let refused = false;
+/** Quick combat allows flight. Only the live battlefield can negotiate a surrender. */
+export function autoResolve(setup: BattleSetup, rng: Rng): BattleResult {
+  const c = new Combat(setup, rng);
   for (let n = 0; n < 4000 && !c.over; n++) {
     const a = c.next([]);
     if (!a) break;
     const side = a.kind === 'unit' ? a.unit.side : a.side;
-    const choice = !refused && withdrawal(c, side);
-    if (choice === 'flee' && c.flee(side)) break;
-    if (choice === 'offer') {
-      if ((yield side) && c.surrender(side)) break;
-      refused = true;
-    }
+    if (withdrawal(c, side) === 'flee' && c.flee(side)) break;
     aiAct(c, a);
   }
   if (!c.over) c.flee(0); // stalemate: the attacker gives up
   return c.result();
 }
 
-/** Headless battles cannot accept an offer on a player's behalf. */
-function resolveWithoutOffers(c: Combat) {
-  const battle = simulate(c);
-  let step = battle.next();
-  while (!step.done) step = battle.next(false);
-  return step.value;
-}
-
-export function autoResolve(setup: BattleSetup, rng: Rng): BattleResult {
-  return resolveWithoutOffers(new Combat(setup, rng));
-}
-
-/** Only accepting a preview commits mana and opening rolls. Gold settles in Game.battle. */
-function forecast(setup: BattleSetup, rng: Rng) {
+/** Only accepting a preview commits mana and opening rolls. */
+export function previewBattle(setup: BattleSetup, rng: Rng) {
   const copy = structuredClone(setup);
   const rolls = { ...rng };
-  const combat = new Combat(copy, rolls);
-  const finish = (result: BattleResult) => {
-    const mana = [copy.att.hero?.mana, copy.def.hero?.mana];
-    return {
-      result, mana,
-      accept() {
-        rng.s = rolls.s;
-        if (setup.att.hero) setup.att.hero.mana = mana[0]!;
-        if (setup.def.hero) setup.def.hero.mana = mana[1]!;
-        return result;
-      },
-    };
+  const result = autoResolve(copy, rolls);
+  const mana = [copy.att.hero?.mana, copy.def.hero?.mana];
+  return {
+    result, mana,
+    accept() {
+      rng.s = rolls.s;
+      if (setup.att.hero) setup.att.hero.mana = mana[0]!;
+      if (setup.def.hero) setup.def.hero.mana = mana[1]!;
+      return result;
+    },
   };
-  return { combat, finish };
-}
-
-export function previewBattle(setup: BattleSetup, rng: Rng) {
-  const { combat, finish } = forecast(setup, rng);
-  return finish(resolveWithoutOffers(combat));
-}
-
-export async function quickBattle(setup: BattleSetup, rng: Rng, decide: (c: Combat, side: number) => Promise<boolean>) {
-  const { combat, finish } = forecast(setup, rng);
-  const battle = simulate(combat);
-  let step = battle.next();
-  while (!step.done) step = battle.next(await decide(combat, step.value));
-  return finish(step.value);
 }

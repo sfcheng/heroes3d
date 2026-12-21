@@ -33,7 +33,7 @@ New Game shows starting troop ranges in gold. Select a portrait to inspect its b
 
 Heroes can leave during deployment or on a friendly turn. **Flee** abandons the entire army. Rehire the hero for 2,500 gold at any friendly tavern with ten new local troops. **Surrender** pays half the surviving army’s recruitment gold, rounded up. The hero returns through a friendly tavern for free with those survivors. Both options preserve level, skills, spells and artifacts. A hero whose departure would end the campaign cannot pay for a return.
 
-Outmatched computer heroes can flee or offer gold to surrender. Accept to win the battle and collect their payment. Refuse to resume the fight. Quick battles also require your approval before an enemy can surrender.
+Outmatched computer heroes can flee in quick or live battles. They can offer gold to surrender between actions on the live battlefield. Accept to win the battle and collect their payment. Refuse to resume the fight.
 
 The Settings panel controls graphics, battle speed, rival movement, first-day tips, master volume and town music. Try Performance on devices that struggle with detailed shadows.
 
@@ -85,6 +85,12 @@ npm run preview
 Publish the entire generated `dist/` directory at the root of a static site. Include the hashed assets and the `sfx/` and `music/` folders. Serve the site over HTTP or HTTPS. For a source-based Vite build use the lockfile, build command `npm run build` and output directory `dist`. The game uses bundled local artwork and sound. No generation credentials are needed to build or play.
 
 The original town scores can be rendered offline with `python scripts/town-score.py` using NumPy, SciPy and FFmpeg. Running `node scripts/generate-sfx.mjs` lists missing effects. Adding `--generate` requests missing clips from ElevenLabs and consumes credits. Keep `ELEVENLABS_API_KEY` in the shell environment.
+
+To rebuild the short battle victory cue from the included ElevenLabs brass recording, run this FFmpeg command from the project root. Only the finished MP3 ships with the game.
+
+```sh
+ffmpeg -y -i scripts/samples/victoryBrass.mp3 -af "asetrate=37084,aresample=44100,atempo=1.41,lowpass=f=1100,lowpass=f=2400,afade=t=in:d=0.055,afade=t=out:st=1.1:d=0.67" -t 1.78 -b:a 192k public/sfx/battleVictory.mp3
+```
 
 ## Campaign diagnostics
 

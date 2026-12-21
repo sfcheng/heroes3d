@@ -2,8 +2,8 @@ import type { Rng } from '../core/util';
 import { Combat, type BattleSetup, type BattleSide, type BattleResult } from '../game/combat';
 import { T_WATER } from '../game/types';
 import { deploymentBoard } from './deployment';
-import { quickBattle } from '../game/combatAI';
-import { confirmWithdrawal, surrenderOffer, withdrawalSummary } from './withdrawal';
+import { previewBattle } from '../game/combatAI';
+import { confirmWithdrawal, withdrawalSummary } from './withdrawal';
 import { armyPower, earnedXp, heroPower } from '../game/rules';
 import { armyRow, dialog, h } from './dom';
 import { sfx } from './audio';
@@ -48,11 +48,7 @@ export async function battleBriefing(setup: BattleSetup, side: number, rng: Rng)
   }
   setup.deployment = opening.formation(side);
   if (choice === 'fight') return null;
-  const preview = await quickBattle(setup, rng, surrenderOffer);
-  if (preview.result.surrenderGold) {
-    sfx('win');
-    return preview.accept();
-  }
+  const preview = previewBattle(setup, rng);
   const { losses, winner, xp, fled } = preview.result;
   const won = winner === side;
   const report = h('div', 'brief');
@@ -73,6 +69,6 @@ export async function battleBriefing(setup: BattleSetup, side: number, rng: Rng)
     ],
   });
   if (!accept) return null;
-  sfx(won ? 'win' : 'lose');
+  sfx(won ? 'battleVictory' : 'lose');
   return preview.accept();
 }

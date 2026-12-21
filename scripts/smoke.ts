@@ -445,7 +445,7 @@ function battles() {
 }
 
 function strikeSounds() {
-  const files = new Set<string>(['flyby', 'hit', 'gallop', 'sailing', 'moor', 'treasure', 'experience', 'levelUp']);
+  const files = new Set<string>(['flyby', 'hit', 'gallop', 'sailing', 'moor', 'treasure', 'experience', 'levelUp', 'battleVictory']);
   for (const { model, shots, id } of CREATURE_LIST) {
     const melee = strikeSound(model);
     files.add(melee.motion).add(melee.impact).add(contactSound(model, false));

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { Combat, type BattleSetup } from '../src/game/combat';
-import { autoResolve, quickBattle, withdrawal } from '../src/game/combatAI';
+import { autoResolve, previewBattle, withdrawal } from '../src/game/combatAI';
 import { Game } from '../src/game/game';
 import { MAPS } from '../src/game/mapgen';
 import { armyCount, emptyArmy } from '../src/game/rules';
@@ -54,7 +54,7 @@ for (const flee of [true, false]) {
   else assert.deepEqual(returned.army, us.army);
 }
 
-// The same quick encounter can be declined, accepted or replayed without double settlement.
+// An enemy willing to pay can only surrender after switching to live combat.
 for (const accept of [false, true]) {
   const g = create();
   const us = g.heroesOf(0)[0], them = g.heroesOf(1)[0];
@@ -64,22 +64,21 @@ for (const accept of [false, true]) {
   them.army[0] = { id: 'archer', n: 12 };
   g.state.players[1].res.gold = 300;
   const before = g.human.res.gold;
-  let asked = 0;
   g.hooks.battle = async (setup: BattleSetup) => {
     const seed = g.state.rng.s;
     const snapshot = structuredClone(setup);
-    const preview = await quickBattle(setup, g.state.rng, async (c, side) => {
-      asked++;
-      assert.equal(side, 0);
-      assert.equal(c.surrenderCost(side), 300);
-      return accept;
-    });
-    assert.equal(asked, 1);
+    const preview = previewBattle(setup, g.state.rng);
+    assert.equal(preview.result.surrenderGold, undefined);
     assert.equal(g.state.rng.s, seed);
     assert.equal(g.human.res.gold, before);
     assert.deepEqual(setup, snapshot);
-    if (!accept) assert.deepEqual(preview.result, autoResolve(snapshot, {s: seed}));
-    return preview.accept();
+    assert.deepEqual(preview.result, autoResolve(snapshot, {s: seed}));
+    if (!accept) return preview.accept();
+    const live = new Combat(setup, g.state.rng);
+    assert.equal(withdrawal(live, 0), 'offer');
+    assert.equal(live.surrenderCost(0), 300);
+    assert(live.surrender(0));
+    return live.result();
   };
   assert.equal(await g.attackHero(them, us), false);
   assert.equal(g.human.res.gold, before + (accept ? 300 : 0));
@@ -96,7 +95,7 @@ for (const accept of [false, true]) {
     const c = new Combat(setup, g.state.rng);
     assert.equal(withdrawal(c, 1), 'flee');
     assert.equal(withdrawal(c, 0), null);
-    return (await quickBattle(setup, g.state.rng, async () => assert.fail('unexpected offer'))).accept();
+    return previewBattle(setup, g.state.rng).accept();
   };
   await g.attackHero(us, them);
   assert.equal(g.state.players[1].fled[0], them);

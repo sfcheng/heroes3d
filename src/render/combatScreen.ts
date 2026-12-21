@@ -456,6 +456,7 @@ export class CombatScreen implements View {
     const prev = this.engine.view;
     this.engine.setView(this);
     const c = this.c;
+    const enemy = 1 - this.humanSide;
     let refused = false;
     while (!c.over) {
       const pre: CEvent[] = [];
@@ -465,16 +466,18 @@ export class CombatScreen implements View {
       this.current = actor;
       this.refresh();
       const side = actor.kind === 'unit' ? actor.unit.side : actor.side;
+      // Reassess between actions, even when several friendly stacks act in a row.
+      const choice = !refused && withdrawal(c, enemy);
+      if (choice === 'offer') {
+        await this.engine.wait(0.3);
+        if (await surrenderOffer(c, enemy) && c.surrender(enemy)) break;
+        refused = true;
+      }
       let ev: CEvent[];
       if (side === this.humanSide && !this.auto) ev = await this.playerTurn(actor);
       else {
         await this.engine.wait(0.3);
-        const choice = side !== this.humanSide && !refused && withdrawal(c, side);
-        if (choice === 'flee' && c.flee(side)) break;
-        if (choice === 'offer') {
-          if (await surrenderOffer(c, side) && c.surrender(side)) break;
-          refused = true;
-        }
+        if (side === enemy && choice === 'flee' && c.flee(enemy)) break;
         ev = aiAct(c, actor);
       }
       this.clearTiles();
@@ -1397,7 +1400,7 @@ export class CombatScreen implements View {
 
   private async showResult(r: BattleResult) {
     const won = r.winner === this.humanSide;
-    sfx(won ? 'win' : 'lose');
+    sfx(won ? 'battleVictory' : 'lose');
     const names = [this.c.setup.att.name, this.c.setup.def.name];
     const list = (side: number) => {
       const entries = Object.entries(r.losses[side]);

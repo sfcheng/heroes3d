@@ -113,19 +113,25 @@ const cues = {
   turn: [0.8, 'A new dawn signaled by two delicate resonant bronze handbell notes.'],
   build: [0.9, 'Two quick wooden mallet knocks, clink of construction tools and timber settling.'],
   win: [1.8, 'Short triumphant medieval French horn fanfare, rising three notes resolving in a bright brass chord.'],
+  victoryBrass: [
+    4.5,
+    'A glorious triumphant victory fanfare played by a real symphonic brass section, majestic rising trumpet melody in a major key harmonized by French horns and soaring violins. Short short long, then a big sustained final chord fading with natural concert hall reverberation. Lush grand orchestral music sting, instrumental.',
+  ],
   lose: [1.6, 'Short medieval defeat sting. Mournful descending low French horns ending with a soft drum thud.'],
 };
 
 const root = new URL('../public/sfx/', import.meta.url);
 const selected = process.argv[3];
+const destination = id => id === 'victoryBrass'
+  ? new URL('samples/' + id + '.mp3', import.meta.url)
+  : new URL(id + '.mp3', root);
 const pending = Object.entries(cues).filter(
-  ([id]) => (!selected || selected === id) && !existsSync(new URL(id + '.mp3', root)),
+  ([id]) => (!selected || selected === id) && !existsSync(destination(id)),
 );
 console.log('Missing cues:', pending.length, 'seconds:', pending.reduce((s, [, [d]]) => s + d, 0).toFixed(1));
 if (process.argv[2] !== '--generate' || !pending.length) process.exit(0);
 const key = (process.env.ELEVENLABS_API_KEY ?? process.env.ElevenLabs_API_KEY)?.trim();
 if (!key) throw Error('Set ELEVENLABS_API_KEY in the shell environment.');
-await mkdir(root, { recursive: true });
 for (const [id, [duration, description]] of pending) {
   const ambient = Object.hasOwn(surroundings,id);
   const res = await fetch('https://api.elevenlabs.io/v1/sound-generation?output_format=mp3_44100_128', {
@@ -151,6 +157,7 @@ for (const [id, [duration, description]] of pending) {
   const audio = new Uint8Array(await res.arrayBuffer());
   if (!res.headers.get('content-type')?.startsWith('audio/') || audio.length < 1024)
     throw Error('Invalid audio response for ' + id);
-  await writeFile(new URL(id + '.mp3', root), audio, { flag: 'wx' });
+  await mkdir(new URL('.', destination(id)), { recursive: true });
+  await writeFile(destination(id), audio, { flag: 'wx' });
   console.log(id, audio.length, 'bytes', res.headers.get('character-cost') ?? '', 'credits reported');
 }

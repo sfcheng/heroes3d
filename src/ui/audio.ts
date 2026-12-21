@@ -54,6 +54,7 @@ const levels = {
   levelUp: 0.112,
   turn: 0.082,
   build: 0.104,
+  battleVictory: 0.084,
   win: 0.113,
   lose: 0.106,
   haven: 0.13,
@@ -210,7 +211,7 @@ export function prepareSounds(scene: 'land' | 'voyage' | 'battle') {
   const bus = unlock();
   if (!bus) return;
   const names: Sfx[] = scene === 'battle'
-    ? [...Object.keys(variedLevels) as Sfx[], 'haven', 'inferno', 'priest', 'succubus', 'boom', 'win', 'lose',
+    ? ['battleVictory', 'lose', ...Object.keys(variedLevels) as Sfx[], 'haven', 'inferno', 'priest', 'succubus', 'boom',
        'arrow', 'bolt', 'fireball', 'meteor', 'haste', 'slow', 'bless', 'stoneskin', 'curse', 'heal', 'resurrect']
     : ['gallop', 'turn', 'pickup', 'treasure', 'experience', 'levelUp', 'build','dimension'];
   if (scene === 'voyage') names.push('sailing', 'moor', 'haste');
@@ -381,6 +382,9 @@ export function sfx(name: Sfx, options: Playback = {}) {
   void sample(bus, name).then((clip) => {
     const now = context.currentTime;
     if (!clip || muted || generation !== request || now - requestedAt > 0.45) return;
+    // Quick victories can grant XP, a level and the campaign win in the same frame.
+    const fanfare = now - (last.get('battleVictory') ?? -Infinity) < 1.4;
+    if (fanfare && name === 'win') return;
     // One sound per simultaneous group of casualties, even for a full 3x3 blast.
     if (now - (last.get(name) ?? -Infinity) < 0.05 || playing.size >= 12) return;
     last.set(name, now);
@@ -397,7 +401,8 @@ export function sfx(name: Sfx, options: Playback = {}) {
     voice.playbackRate.value = rate;
     const duration = (clip.buffer.duration - clip.offset) / rate;
     const length = duration / Math.sqrt(speed);
-    const volume = clip.level * (options.gain ?? 1);
+    const rewardGain = fanfare && (name === 'levelUp' || name === 'experience') ? 0.38 : 1;
+    const volume = clip.level * (options.gain ?? 1) * rewardGain;
     envelope.gain.setValueAtTime(0, start);
     envelope.gain.linearRampToValueAtTime(volume, start + 0.002);
     envelope.gain.setValueAtTime(volume, start + length * (speed > 1 ? 0.57 : 0.86));
