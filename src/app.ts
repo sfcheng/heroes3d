@@ -57,7 +57,7 @@ export class App {
     this.start(Game.create(o));
     this.hud.log(this.game.state.map.name ?? 'Your quest begins.');
     if (this.game.state.map.levels) this.hud.log('⚓ Build at a harbor · Land on clear shores');
-    if (this.game.state.map.levels === 2) this.hud.log('Violet arches lead underground. U switches the view.');
+    if (this.game.state.map.levels === 2) this.hud.log('Violet arches connect both layers. U switches the view.');
   }
 
   loadGame(raw?: string): boolean {

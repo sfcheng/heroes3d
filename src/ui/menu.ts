@@ -53,8 +53,23 @@ export function showSetup(
       select.selectedIndex = (i + MAPS.length) % MAPS.length;
       scenario = MAPS[select.selectedIndex];
       showRecord();
-      const canvas = mapPreview(scenario);
+      const below = 'underground' in scenario && scenario.underground.some(seat => seat === 0);
+      const canvas = mapPreview(scenario, below);
       preview.replaceChildren(canvas);
+      if ('levels' in scenario && scenario.levels === 2) {
+        let underground = below;
+        const toggle = button('', 'preview-layer', () => {
+          underground = !underground;
+          preview.querySelector('canvas')!.replaceWith(mapPreview(scenario, underground));
+          updateLayer();
+        });
+        function updateLayer() {
+          toggle.textContent = underground ? '⇅ Underground' : '⇅ Surface';
+          toggle.title = underground ? 'View surface' : 'View underground';
+        }
+        updateLayer();
+        preview.append(toggle);
+      }
       const extra =
         'levels' in scenario ? (scenario.levels === 2 ? ' · Ships · Underground' : ' · Ships · Islands') : '';
       info.textContent = `${scenario.size} × ${scenario.size} · ${canvas.dataset.rivals} AI${extra}`;

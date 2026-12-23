@@ -4,7 +4,7 @@ import { ARTIFACT_LIST } from '../data/heroes';
 import { CREATURES } from '../data/creatures';
 import type { GenResult, ObjSeed, Scenario } from './mapgen';
 import { D_NONE, D_ROCK, D_STRUCT, D_TREE, T_ASH, T_GRASS, T_LAVA, T_MARSH,
-  T_MOUNTAIN, T_PORT, T_ROAD, T_SAND, T_SNOW, T_STAIRS, T_WATER, type ResId } from './types';
+  T_CAVERN, T_MOUNTAIN, T_PORT, T_ROAD, T_SAND, T_SNOW, T_STAIRS, T_WATER, type ResId } from './types';
 
 type Point = {x:number; y:number};
 
@@ -21,6 +21,15 @@ export function voyageMap(r: Rng, difficulty: number, scenario: Extract<Scenario
   const towns = [point(edge,far),point(far,edge),point(edge,edge),point(far,far)];
   const centre = point(mid,mid);
   const outposts = [point(mid,edge),point(far,mid),point(mid,far),point(edge,mid)];
+  const deep: readonly number[] = 'underground' in scenario ? scenario.underground : [];
+  if (id === 'corsair') {
+    // Stagger the trading islands around the central shipping lanes.
+    outposts.splice(0, 4, point(57,15), point(111,56), point(71,112), point(16,72));
+  } else if (id === 'ember') {
+    outposts.splice(0, 4, point(64,35), point(100,60), point(64,94), point(27,67));
+  } else if (id === 'sunken') {
+    outposts.splice(0, 4, point(72,19), point(91,66), point(56,108), point(36,61));
+  }
   if (id==='islands') {
     outposts[0].y-=8;
     outposts[1].x+=6;
@@ -34,7 +43,9 @@ export function voyageMap(r: Rng, difficulty: number, scenario: Extract<Scenario
   }
   const phase = rnd(r)*6;
   const wave = (x:number,y:number) => Math.sin(x*.24+phase)*Math.cos(y*.17)+.48*Math.sin(y*.44+x*.34)+.26*Math.cos(x*.95-y*.69);
-  const climates = id === 'frost' ? [T_ASH,T_SNOW,T_SNOW,T_SAND] :
+  const climates = id === 'ember' ? [T_ASH,T_SNOW,T_GRASS,T_SAND] :
+    id === 'sunken' ? [T_MARSH,T_SNOW,T_SAND,T_GRASS] :
+    id === 'frost' ? [T_ASH,T_SNOW,T_SNOW,T_SAND] :
     id === 'hollow' ? [T_MARSH,T_SAND,T_SNOW,T_ASH] : [T_GRASS,T_ASH,T_SNOW,T_MARSH];
   const islands = [...towns,centre,...outposts];
   const biomes = [...climates,T_ASH,T_SAND,T_MARSH,T_GRASS,T_SNOW];
@@ -44,11 +55,28 @@ export function voyageMap(r: Rng, difficulty: number, scenario: Extract<Scenario
       const radius = k<4 ? .171 : k===4 ? (id==='hollow' ? .096 : .119) : .077;
       const dx=x-p.x, dy=y-p.y;
       const stretch = k<4 && id !== 'islands' ? 1.27 : 1;
-      const d = radius*w-Math.hypot(dx/(id==='frost'?stretch:1),dy/(id==='hollow'?stretch:1));
+      let d = radius*w-Math.hypot(dx/(id==='frost'?stretch:1),dy/(id==='hollow'?stretch:1));
+      if (deep.length) {
+        const a = k * 1.9 + phase;
+        const u = dx*Math.cos(a) + dy*Math.sin(a), v = dy*Math.cos(a) - dx*Math.sin(a);
+        const size = k === 4 ? 15 : k < 4 ? (id === 'corsair' ? 16 : 21) : 10;
+        d = size - Math.hypot(u*.83, v*1.15) + 2.6*Math.sin(3*Math.atan2(v,u)+phase);
+      }
       if (d>depth) { depth=d; region=k; }
     });
     // Two polar continents on Frostfire, western and eastern crescents on Hollow Crown.
-    if (levels===2) {
+    if (id === 'ember') {
+      // Two hooked peninsulas facing across a navigable volcanic strait.
+      const band = Math.min(y,w-1-y);
+      const ridge = 23 + 12*Math.cos((x-mid)*.069) + 3*Math.sin(x*.15);
+      const shelf = Math.min(x-10, w-11-x, 10-Math.abs(band-ridge));
+      if (shelf>depth) { depth=shelf; region=y<mid ? (x<mid?2:1) : (x<mid?0:3); }
+    } else if (id === 'sunken') {
+      // A broken outer rim surrounds an inner sea and two stepping-stone islands.
+      const angle = Math.atan2(y-mid,x-mid);
+      const rim = Math.min(8-Math.abs(Math.hypot(x-mid,y-mid)-53-4*Math.sin(5*angle)), Math.abs(y-mid)-11);
+      if (rim>depth) { depth=rim; region=y<mid ? (x<mid?2:1) : (x<mid?0:3); }
+    } else if (levels===2 && !deep.length) {
       const a=id==='frost'?x:y, b=id==='frost'?y:x;
       const band = Math.min(b,w-1-b);
       const coast = edge - w*.1*Math.sin(Math.PI*(a-edge)/(far-edge));
@@ -73,7 +101,7 @@ export function voyageMap(r: Rng, difficulty: number, scenario: Extract<Scenario
   }
 
   if (levels===2) {
-    carveCaverns(map,towns.map(p=>point(p.x,p.y+5)),outposts,id==='frost');
+    carveCaverns(map,towns.map(p=>point(p.x,p.y+5)),outposts,id);
   }
 
   // Reserve clear approaches on both sides of every harbor. The channel runs toward open sea.
@@ -92,10 +120,17 @@ export function voyageMap(r: Rng, difficulty: number, scenario: Extract<Scenario
     const creature=pick(r,['archer','footman','griffin','golem','wolf']);
     objects.push({x,y,type:'monster',creature,count:Math.ceil(budget*difficulty/CREATURES[creature].power)});
   };
-  towns.forEach(({x,y},k)=>{
+  towns.forEach((town,k)=>{
+    const {x,y:surface} = town;
+    const below = deep.includes(k);
+    const y = below ? surface+w : surface;
+    town.y = y;
     const sign=x<mid?1:-1;
     for(let dx=-6;dx<=6;dx++) for(let dy=-6;dy<=6;dy++) {
-      if(Math.hypot(dx,dy)<=6.6) set(x+dx,y+dy,climates[k],.2);
+      if(Math.hypot(dx,dy)<=6.6) {
+        set(x+dx,surface+dy,climates[k],.2);
+        if (below) set(x+dx,y+dy,T_CAVERN,.2);
+      }
     }
     for(let dx=-1;dx<=1;dx++) for(let dy=-2;dy<0;dy++) decor[at(x+dx,y+dy)]=D_STRUCT;
     // Follow the bay and skirt the ridge on the way to the pass. Mirror the
@@ -104,12 +139,13 @@ export function voyageMap(r: Rng, difficulty: number, scenario: Extract<Scenario
     const bay = [0, 0, 1, 1, 0];
     const spur = [0, 0, 0, 1, 1, 0];
     inland.forEach((dy,i) => set(x-sign*i, y+dy, T_ROAD));
-    bay.forEach((dy,i) => set(x+sign*i, y+dy, T_ROAD));
+    bay.forEach((dy,i) => set(x+sign*i, surface+dy, T_ROAD));
     spur.forEach((dx,i) => set(x+sign*dx, y+i, T_ROAD));
-    harbor(point(x+sign*5,y),sign,Math.floor(.17*w));
+    if (below) spur.forEach((dx,i) => set(x+sign*dx, surface+i, T_ROAD));
+    harbor(point(x+sign*5,surface),sign,Math.floor(.17*w));
     if(levels===2) {
-      set(x,y+5,T_STAIRS);
-      set(x,y+5+w,T_STAIRS);
+      set(x,surface+5,T_STAIRS);
+      set(x,surface+5+w,T_STAIRS);
     }
     mine(x-4,y-3,'wood'); mine(x+3,y+3,'ore');
     objects.push({x:x-2,y:y+2,type:'chest',amount:1000},
@@ -133,10 +169,45 @@ export function voyageMap(r: Rng, difficulty: number, scenario: Extract<Scenario
   // The volcanic island has two landings and a guarded gold seam.
   for(const sign of [-1,1]) {
     for(let dx=4;dx<=9;dx++) for(let dy=5;dy<=8;dy++) set(mid+dx*sign,mid+dy,T_ASH);
-    harbor(point(mid+sign*9,mid+7),sign,6);
+    harbor(point(mid+sign*9,mid+7),sign,deep.length ? 11 : 6);
   }
   for(let dx=-5;dx<=5;dx++) for(let dy=6;dy<=8;dy++) set(mid+dx,mid+dy,T_ASH);
   mine(mid,mid+7,'gold'); guard(mid,mid+6,5000);
+
+  if (deep.length) {
+    // Keep two deep-water lanes between the main islands and the caldera.
+    // Each port's channel must reach open water, even beside a long peninsula.
+    const channel = (x:number, y:number) => {
+      for(let dx=-1;dx<=1;dx++) for(let dy=-1;dy<=1;dy++)
+        set(x+dx,y+dy,T_WATER,-.45);
+    };
+    for (const side of [-1,1]) {
+      for(let y=9; y<w-9; y++) {
+        const bend=Math.round(1.6*Math.sin(y*.16+phase));
+        channel(mid+side*18+bend,y);
+      }
+      for(let x=mid-20;x<=mid+20;x++)
+        channel(x,mid+side*21+Math.round(1.6*Math.sin(x*.18+phase)));
+    }
+    for(const p of outposts) {
+      const dir=p.x>mid?-1:1;
+      const lane=mid+(p.x>mid?18:-18);
+      if(Math.abs(p.y-mid)<15) {
+        for(let x=p.x+dir*7;dir*(lane-x)>=-2;x+=dir) channel(x,p.y+3);
+      } else {
+        const x=p.x+dir*10, dy=p.y<mid?1:-1;
+        for(let y=p.y+3;dy*(mid-y)>=18;y+=dy) channel(x,y);
+      }
+    }
+    // A second prize below the volcano rewards commanders who contest the tunnels.
+    const y = w + mid;
+    for (let dx=-4; dx<=4; dx++) for (let dy=-3; dy<=3; dy++)
+      if (Math.hypot(dx,dy)<4.2) set(mid+dx,y+dy,T_CAVERN);
+    const creature = id === 'ember' ? 'pitfiend' : id === 'corsair' ? 'vampire' : 'dreadknight';
+    objects.push({x:mid,y,type:'monster',creature,count:Math.ceil(7800*difficulty/CREATURES[creature].power)},
+      {x:mid-1,y,type:'chest',amount:4000}, {x:mid+1,y,type:'artifact',artifact:pick(r,ARTIFACT_LIST).id});
+    mine(mid,y+1,'gold');
+  }
 
   // Leave an open ring around every permanent site.
   const candidates:number[]=[];

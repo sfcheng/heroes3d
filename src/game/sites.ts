@@ -23,13 +23,14 @@ export function habitatGrowth(id: string) {
 export function addAdventureSites(g: GenResult, seed: number) {
   const { map, towns, objects } = g,
     { w, terrain } = map;
-  const land = (t: number) => t >= 0 && t < w * w && tilePassable(map, t) && terrain[t] !== T_WATER;
+  const limit = towns.some(t => t.y >= w) ? terrain.length : w * w;
+  const land = (t: number) => t >= 0 && t < limit && tilePassable(map, t) && terrain[t] !== T_WATER;
   const reserved = new Set([...towns, ...objects].map((o) => o.y * w + o.x));
   const guards = new Set<number>();
   const ring = [1, w + 1, w, w - 1, -1, -w - 1, -w, -w + 1];
   for (const o of objects) if (o.type === 'monster') for (const d of ring) guards.add(o.y * w + o.x + d);
   const near = (start: number) => {
-    const cost = new Int32Array(w * w).fill(-1),
+    const cost = new Int32Array(limit).fill(-1),
       queue = [start];
     cost[start] = 0;
     for (let i = 0; i < queue.length; i++) {
@@ -46,7 +47,7 @@ export function addAdventureSites(g: GenResult, seed: number) {
   };
   const seats = towns.map((t) => near(t.y * w + t.x));
   const candidates: number[] = [];
-  for (let t = w + 1; t < w * w - w - 1; t++) {
+  for (let t = w + 1; t < limit - w - 1; t++) {
     if (
       t % w === 0 ||
       t % w === w - 1 ||

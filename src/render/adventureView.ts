@@ -108,6 +108,11 @@ export class AdventureView implements View {
   private tide = { value: 0 };
   private ring: THREE.Mesh;
   private markers: THREE.Mesh[] = [];
+  private destinationMarker?: THREE.Mesh;
+  private highlighted?: Node;
+  private restoreTarget: (() => void)[] = [];
+  private targetLight = new THREE.Color();
+  private targetTint = new THREE.Color();
   private markerGroup = new THREE.Group();
   private raycaster = new THREE.Raycaster();
   private time = 0;
@@ -609,6 +614,7 @@ export class AdventureView implements View {
   }
 
   private removeNode(node: Node) {
+    if (node === this.highlighted) this.highlightTarget();
     if (this.follow === node.obj) this.follow = null;
     this.objects.remove(node.obj);
     if (node.obj instanceof TownModel) node.obj.dispose();
@@ -817,23 +823,63 @@ export class AdventureView implements View {
     });
   }
 
+  private targetAt(x: number, y: number) {
+    const tile = y * this.game.state.map.w + x;
+    if (!this.game.human.explored[tile] || this.game.townAt(x, y)) return;
+    const hero = this.game.heroAt(x, y);
+    const object = this.game.objAt(x, y);
+    if (hero) return this.nodes.get('h' + hero.id);
+    if (object) return this.nodes.get('o' + object.id);
+    return this.nodes.get('boat' + tile) ?? this.nodes.get('site' + tile);
+  }
+
+  private highlightTarget(node?: Node) {
+    if (node === this.highlighted) return;
+    for (const restore of this.restoreTarget) restore();
+    this.restoreTarget.length = 0;
+    this.highlighted = node;
+    // Scenery and rigs share materials across the map. Only tint this instance.
+    node?.obj.traverse(part => {
+      if (!(part instanceof THREE.Mesh || part instanceof THREE.Sprite)) return;
+      const original = part.material;
+      if (!(original instanceof THREE.MeshStandardMaterial || original instanceof THREE.SpriteMaterial)) return;
+      const lit = original.clone();
+      if (lit instanceof THREE.SpriteMaterial) lit.color = this.targetTint;
+      else lit.emissive = this.targetLight;
+      part.material = lit;
+      this.restoreTarget.push(() => {
+        part.material = original;
+        lit.dispose();
+      });
+    });
+  }
+
   showPath(path: PathStep[] | null, stepsToday: number) {
     for (const m of this.markers) m.visible = false;
+    this.destinationMarker = undefined;
+    const end = path?.at(-1);
+    const target = end && levelAt(this.game.state.map, end.y) === this.level ? this.targetAt(end.x, end.y) : undefined;
+    this.highlightTarget(target);
     if (!path) return;
     let shown = 0;
     path.forEach((st, i) => {
       if(levelAt(this.game.state.map,st.y)!==this.level) return;
       if (st.door && !this.game.human.explored[st.y*this.game.state.map.w+st.x]) return;
+      const last = i === path.length - 1;
+      if (last && target) return;
       let m = this.markers[shown++];
       if (!m) {
-        m = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+        m = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0),
+          new THREE.MeshBasicMaterial({ transparent: true, opacity: .54, depthWrite: false }));
         this.markers.push(m);
         this.markerGroup.add(m);
       }
-      const last = i === path.length - 1;
+      const open = last && !this.game.townAt(st.x, st.y);
+      if (open) this.destinationMarker = m;
       m.visible = true;
-      m.position.copy(this.tilePos(st.x, st.y, last ? 0.5 : 0.22));
-      m.scale.setScalar(last ? 2.1 : 1);
+      m.rotation.y = 0;
+      m.position.copy(this.tilePos(st.x, st.y, open ? 0.5 : 0.22));
+      m.scale.setScalar(open ? 2.1 : 1);
       (m.material as THREE.MeshBasicMaterial).color.setHex(i < stepsToday ? 0x6dff5a : 0xffb547);
     });
   }
@@ -1019,8 +1065,11 @@ export class AdventureView implements View {
       const s = 1 + Math.sin(this.time * 4) * 0.06;
       this.ring.scale.set(s, s, 1);
     }
-    const bobbing = Math.sin(this.time * 3) * 0.04;
-    const last = this.markers.findLast((m) => m.visible);
-    if (last) last.rotation.y = this.time * 2 + bobbing;
+    if (this.destinationMarker) this.destinationMarker.rotation.y = this.time * 2;
+    if (this.highlighted) {
+      const pulse = .5 + .5 * Math.sin(this.time * 3.5);
+      this.targetLight.setHex(0xffbc41).multiplyScalar(.27 + .32 * pulse);
+      this.targetTint.setRGB(1.7 + pulse, 1.35 + .65 * pulse, 1);
+    }
   }
 }

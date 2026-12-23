@@ -6,12 +6,15 @@ import { T_PORT, T_STAIRS, terrainInk } from '../game/types';
 const previews = new Map<string, HTMLCanvasElement>();
 
 /** Draw the actual seeded geography, without revealing pickups or guards. */
-export function mapPreview(scenario: Scenario) {
-  const existing = previews.get(scenario.id);
+export function mapPreview(scenario: Scenario, underground = false) {
+  const key = scenario.id + (underground ? '-below' : '');
+  const existing = previews.get(key);
   if (existing) return existing;
   const { map, towns } = generateMap({ s: scenario.seed }, 1, scenario);
-  const { decor, tileH, w } = map;
-  const terrain = map.terrain.slice(0,w*w);
+  const { w } = map;
+  const offset = underground ? w*w : 0;
+  const layer = (values: number[]) => values.slice(offset,offset+w*w);
+  const terrain = layer(map.terrain), decor = layer(map.decor), tileH = layer(map.tileH);
   const scale = 6;
   const canvas = h('canvas');
   canvas.width = canvas.height = w * scale;
@@ -38,7 +41,7 @@ export function mapPreview(scenario: Scenario) {
     if (t === T_WATER) continue;
     const x = i % w, y = Math.floor(i / w);
     const shade = Math.floor(12 * (tileH[i] - 0.2) + 3 * Math.sin(i * 32));
-    c.fillStyle = t === T_MOUNTAIN ? '#847966' : t === T_SAND ? '#daba76'
+    c.fillStyle = underground && t === T_MOUNTAIN ? '#191625' : t === T_MOUNTAIN ? '#847966' : t === T_SAND ? '#daba76'
       : t >= 6 ? terrainInk[t] : t === T_DIRT ? '#a28a54' : decor[i] === D_TREE ? '#386446' : 'hsl(82,35%,' + (42 + shade) + '%)';
     c.fillRect(x, y, 1.06, 1.06);
   }
@@ -53,7 +56,7 @@ export function mapPreview(scenario: Scenario) {
   };
   for (let i = 0; i < terrain.length; i++) {
     const x = i % w + 0.5, y = Math.floor(i / w) + 0.8;
-    if (terrain[i] === T_MOUNTAIN) {
+    if (terrain[i] === T_MOUNTAIN && !underground) {
       const peak = Math.min(3, tileH[i] * 1.22);
       triangle(x, y, 1.05, peak, '#534e49');
       triangle(x - 0.2, y - 0.1, 0.66, peak - 0.14, '#b6a88e');
@@ -78,8 +81,9 @@ export function mapPreview(scenario: Scenario) {
     c.fillRect(i%w-1,Math.floor(i/w)-1,3,3);
   });
   towns.forEach(({ x, y }, i) => {
+    if ((y >= w) !== underground) return;
     c.save();
-    c.translate(x + 0.5, y - 0.5);
+    c.translate(x + 0.5, y % w - 0.5);
     c.scale(w / 48, w / 48);
     c.fillStyle = hex(PLAYER_COLORS[i]);
     c.strokeStyle = '#ffe29d';
@@ -98,6 +102,6 @@ export function mapPreview(scenario: Scenario) {
     c.fillRect(-0.29, 0.14, 0.58, 0.88);
     c.restore();
   });
-  previews.set(scenario.id, canvas);
+  previews.set(key, canvas);
   return canvas;
 }

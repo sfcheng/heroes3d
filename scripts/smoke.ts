@@ -250,7 +250,15 @@ async function checkVoyages() {
     if (!('levels' in scenario)) continue;
     const g = Game.create({ scenario, difficulty: 1 });
     const s = g.state, { w, h, terrain } = s.map;
-    const hero = g.heroesOf(0)[0], { x, y } = hero;
+    const hero = g.heroesOf(0)[0], x = hero.x, y = hero.y % w;
+    const belowStart = hero.y >= w;
+    if (belowStart) {
+      hero.move = 5000;
+      const ascent = g.path(hero,x,y+5);
+      assert(ascent && ascent.some(st => st.y >= w), 'underground opening route');
+      await g.moveHero(hero, ascent);
+      assert(hero.y === y+5, 'reach starting island');
+    }
     const tile = (p: { x: number; y: number }) => terrain[p.y * w + p.x];
     assert(w >= 96 && h === w * scenario.levels, scenario.name + ' size');
     if (scenario.levels===2) checkCaveRoutes(g);
@@ -312,7 +320,7 @@ async function checkVoyages() {
     if (scenario.levels === 1) continue;
 
     const exit = y + 5 + w;
-    assert(terrain.includes(T_CAVERN) && !g.human.explored[exit * w + x], 'underground fog');
+    assert(terrain.includes(T_CAVERN) && !!g.human.explored[exit * w + x] === belowStart, 'underground fog');
     const descent = g.path(hero, x, exit)!;
     assert(descent.some((st, i) => st.y >= w && i > 0 && descent[i-1].y === st.y - w &&
       tile(st) === T_STAIRS && tile(descent[i-1]) === T_STAIRS), 'missing paired stair crossing');
@@ -352,6 +360,22 @@ function checkMaps() {
     }
     // After the guards fall, a path must exist without removing permanent sites.
     g.state.objects = objects.filter((o) => o.type !== 'monster');
+    if ('underground' in scenario) {
+      const { w, terrain } = map;
+      assert(towns.filter(t => t.y >= w).length === 2, scenario.name + ' underground towns');
+      for (const town of towns) {
+        const reach = flood(g.state, g.visitingHero(town)!);
+        assert(towns.every(t => Number.isFinite(reach.cost[t.y*w+t.x])), scenario.name + ' unreachable rival');
+        assert(Number.isFinite(reach.cost[(w+w/2)*w+w/2+1]), scenario.name + ' unreachable vault');
+      }
+      // A reachable harbor can still be useless if its boat launches into an inland pool.
+      const ocean = new Set([0]);
+      for (const i of ocean) for (const j of [i-1, i+1, i-w, i+w]) {
+        if (j>=0 && j<w*w && Math.abs(j%w-i%w)<=1 && terrain[j]===T_WATER) ocean.add(j);
+      }
+      const ports = terrain.flatMap((t,i) => t === T_PORT ? [i] : []);
+      assert(ports.length === 10 && ports.every(i => ocean.has(i+1) || ocean.has(i-1)), scenario.name + ' landlocked port');
+    }
     const fl = flood(g.state, g.visitingHero(towns[0])!);
     assert(towns.every((t) => isFinite(fl.cost[t.y * map.w + t.x])), scenario.name + ' disconnected castles');
     assert(mines.every((o) => isFinite(fl.cost[o.y * map.w + o.x])), scenario.name + ' inaccessible mine');
@@ -687,6 +711,21 @@ async function checkSieges() {
 }
 
 function checkFactions() {
+  const campaign = Game.create({ scenario: MAPS[0], difficulty: 1 });
+  for (const player of campaign.state.players) {
+    const town = campaign.townsOf(player.id)[0];
+    player.res.gold = 50000;
+    for (let n = 1; n < 6; n++) {
+      const hero = campaign.hire(town, campaign.tavernOffers(town)[0]);
+      assert(hero, 'hire hero ' + (n + 1));
+      hero.y = town.y + 3;
+      hero.x = town.x + n - 3;
+    }
+    const gold = player.res.gold;
+    assert(campaign.hireError(town) === 'Hero limit reached', 'six heroes per side');
+    assert(!campaign.hire(town, campaign.tavernOffers(town)[0]) && player.res.gold === gold, 'seventh hero rejected');
+  }
+  assert(decodeSave(encodeSave(campaign.state, null)), 'save six heroes per side');
   const defenses = ['fort', 'citadel', 'castle'];
   assert(fortificationLevel([]) === 0, 'unfortified town');
   for (const [i, id] of defenses.entries()) {

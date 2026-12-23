@@ -7,7 +7,8 @@ type XY = [number, number];
 
 /** Carve in local coordinates. The dry spine of each gallery is reserved before
  * flooding the lower ground, so every stair remains connected on foot. */
-export function carveCaverns(map: GameMap, shafts: Point[], outposts: Point[], frost: boolean) {
+export function carveCaverns(map: GameMap, shafts: Point[], outposts: Point[], layout: string) {
+  const frost = layout === 'frost';
   const { w, terrain, decor, tileH } = map;
   const size = w * w;
   const voids = new Float32Array(size).fill(-10);
@@ -63,7 +64,37 @@ export function carveCaverns(map: GameMap, shafts: Point[], outposts: Point[], f
 
   const [nw, n, ne, e, se, s, sw, west] = doors;
   const tunnel = (...points: XY[]) => run(voids, 3.6, ...points);
-  if (frost) {
+  if (layout === 'corsair') {
+    // The dry smugglers' ring connects every island. Two shortcuts cross the inland lagoon.
+    tunnel(nw, at(25,12), n, at(70,11), ne, at(91,33), e, at(75,62), se);
+    tunnel(se, at(71,93), s, at(33,85), sw, at(13,69), west, at(11,37), nw);
+    tunnel(west, at(27,43), at(50,50), at(69,37), e);
+    tunnel(n, at(40,33), at(50,50), at(55,74), s);
+    carve(voids, at(50,50), 23, 19, .3);
+    carve(water, at(50,50), 18, 13, .3);
+    run(fire, 3, at(12,30), at(35,29), at(51,17), at(82,35));
+  } else if (layout === 'ember') {
+    // North and south galleries meet across three bridges over a lava trench.
+    tunnel(nw, at(28,36), n, at(67,25), ne, at(86,40), e);
+    tunnel(sw, at(34,68), s, at(70,77), se, at(90,70), e);
+    tunnel(nw, at(12,44), west, at(25,70), sw);
+    tunnel(n, at(56,40), at(50,50), at(45,64), s);
+    tunnel(west, at(36,59), at(50,50), at(63,42), e);
+    run(voids, 9, at(11,52), at(32,48), at(56,52), at(84,51));
+    run(fire, 5, at(9,49), at(32,48), at(56,52), at(88,51));
+    run(water, 3, at(23,15), at(42,31), at(58,19), at(77,26));
+  } else if (layout === 'sunken') {
+    // Four spokes converge on the throne vault. The outer loops bypass its guards.
+    tunnel(nw, at(37,29), at(50,50), at(70,64), se);
+    tunnel(ne, at(61,33), at(50,50), at(33,67), sw);
+    tunnel(nw, at(38,13), n, ne, at(88,40), e, at(70,64));
+    tunnel(se, at(63,91), s, sw, at(13,63), west, at(37,29));
+    tunnel(west, at(33,67), s);
+    tunnel(e, at(61,33), n);
+    carve(voids, at(50,50), 16, 16, 0);
+    carve(water, at(44,50), 6, 12, -.2);
+    carve(fire, at(57,50), 6, 13, .15);
+  } else if (frost) {
     // Two long rifts, cut across by glacial meltwater in the north and a
     // braided volcanic trench beneath the southern continent.
     tunnel(nw, at(32, 14), n, at(64, 31), ne, at(88, 40), e);

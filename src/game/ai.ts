@@ -1,4 +1,4 @@
-import { HERO_COST } from '../data/buildings';
+import { HERO_COST, HERO_LIMIT } from '../data/buildings';
 import { pick } from '../core/util';
 import { CREATURES } from '../data/creatures';
 import type { Game } from './game';
@@ -120,11 +120,11 @@ export async function aiTurn(g: Game, p: Player): Promise<void> {
   const s = g.state;
   for (const t of g.townsOf(p.id)) runTown(g, t);
 
-  // Replace a lost hero, or field a second one once the economy allows it.
+  // Keep the first expansion on day 11, then budget for another hero each week.
   const count = g.heroesOf(p.id).length;
-  const wantHero = count === 0 || (count < 2 && s.day > 10 && p.res.gold > HERO_COST + 4000);
+  const wantHero = count === 0 || (s.day > 10 + (count - 1) * 7 && p.res.gold > HERO_COST + 4000 * count);
   const returning = p.fled.find(h => g.hireCost(h) === 0);
-  if (wantHero || returning) {
+  if (count < HERO_LIMIT && (wantHero || returning)) {
     for (const t of g.townsOf(p.id)) {
       const offers = g.tavernOffers(t);
       const priority = returning ?? offers[0]?.hero;

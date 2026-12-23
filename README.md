@@ -1,6 +1,14 @@
 # Realms of Valor
 
-A single-player fantasy strategy game for desktop browsers. Choose a starting hero from five factions, build towns, explore ten maps and fight up to three computer rivals. The larger maps add ships, islands and underground passages.
+A single-player fantasy strategy game for desktop browsers. Choose a starting hero from five factions, build towns, explore thirteen maps and fight up to three computer rivals. The larger maps add ships, islands and underground passages.
+
+### Extra-large campaigns
+
+Each of these maps has two 128 × 128 layers, ten harbors, eight paired passages and two towns on each layer. Switch layers in the New Game preview to compare starting positions. Blue marks your town.
+
+- **Corsair Reach** — Sail between trading islands or take the smugglers’ tunnels under the lagoon.
+- **Ember Strait** — Race along the southern peninsula or cross the lava trench to challenge the underground rivals.
+- **Sunken Throne** — Start underground. Fight for the central vault or climb to the harbor and raid the surface kingdoms.
 
 ## Run locally
 

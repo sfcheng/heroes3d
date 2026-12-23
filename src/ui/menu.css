@@ -90,10 +90,15 @@
 .map-picker .cycle { font: 27px Georgia, serif; color: var(--shine); }
 .map-picker select { min-width: 0; text-align: center; font: 18px Georgia, serif; color-scheme: dark; }
 .campaign-preview {
+  position: relative;
   margin: 12px auto 8px; padding: 4px; border: 1px solid #997543;
   background: #0d181d; box-shadow: 0 4px 17px #0005;
 }
 .campaign-preview canvas { width: 100%; aspect-ratio: 1; display: block; }
+.campaign .preview-layer {
+  position: absolute; bottom: 7px; left: 7px; padding: 4px 8px;
+  font-size: 12px; background: #100f18e8; color: #ffe09e; border: 1px solid #bb9257;
+}
 .map-info { text-align: center; font-size: 13px; color: #ddcaa2; }
 .difficulty-strip { grid-template-columns: repeat(3,1fr); }
 .map-best:not(:empty) {color:var(--shine); margin-top:12px; font:16px Georgia,serif; text-align:center;}

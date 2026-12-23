@@ -22,6 +22,9 @@ export const MAPS = [
   { id: 'islands', name: 'Shattered Sea', size: 96, seed: 960, levels: 1 },
   { id: 'frost', name: 'Frostfire', size: 112, seed: 1123, levels: 2 },
   { id: 'hollow', name: 'Hollow Crown', size: 128, seed: 1287, levels: 2 },
+  { id: 'corsair', name: 'Corsair Reach', size: 128, seed: 1803, levels: 2, underground: [2, 3] },
+  { id: 'ember', name: 'Ember Strait', size: 128, seed: 2017, levels: 2, underground: [1, 2] },
+  { id: 'sunken', name: 'Sunken Throne', size: 128, seed: 2351, levels: 2, underground: [0, 1] },
 ] as const;
 export type Scenario = typeof MAPS[number];
 

@@ -121,4 +121,4 @@ export function marketRate(from: ResId, to: ResId) {
 }
 
 export const HERO_COST = 2500;
-export const HERO_LIMIT = 4;
+export const HERO_LIMIT = 6;

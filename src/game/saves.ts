@@ -1,4 +1,4 @@
-import { buildingsFor, downgradeCapitol } from '../data/buildings';
+import { buildingsFor, downgradeCapitol, HERO_LIMIT } from '../data/buildings';
 import { CREATURES } from '../data/creatures';
 import { ARTIFACTS, HEROES, SKILLS } from '../data/heroes';
 import { SPELLS } from '../data/spells';
@@ -133,7 +133,7 @@ function valid(s: GameState) {
     return false;
   if (
     !integer(s.players.length, 2, 4) ||
-    s.heroes.length > 32 ||
+    s.heroes.length > s.players.length * HERO_LIMIT ||
     !integer(s.towns.length, 1, 16) ||
     s.objects.length > w * h
   )
@@ -225,6 +225,7 @@ function valid(s: GameState) {
     )
   )
     return false;
+  if (s.players.some(p => s.heroes.filter(hero => hero.owner === p.id).length > HERO_LIMIT)) return false;
   const doors = new Map<number,GameState['objects'][number]>();
   const validObjects = list(s.objects, (o) => {
     if (!placed(o)) return false;
