@@ -41,6 +41,8 @@ export class App {
   busy = false;
   private inTown = false;
   private replayControl?: AbortController;
+  private travelSignal?: AbortSignal;
+  private sailingRoute?: { path: PathStep[]; today: number; next: number };
   private sel: number | null = null;
   private planned: PathStep[] | null = null;
   private dests = new Map<number, Destination>();
@@ -143,6 +145,17 @@ export class App {
         }
         const map = game.state.map;
         const terrain=map.terrain[ty*map.w+tx];
+        const route = this.sailingRoute;
+        if (route && terrain === T_WATER) {
+          const index = route.path.findIndex((step, i) => i >= route.next && step.x === tx && step.y === ty);
+          if (index >= 0) {
+            route.next = index + 1;
+            // Keep the marker for the tile being entered off the ship's deck.
+            this.adv.showPath(route.path.slice(route.next), Math.max(0, route.today - route.next));
+          }
+        } else if (route && map.terrain[fy*map.w+fx] === T_WATER) {
+          this.adv.showPath(null, 0);
+        }
         this.listen();
         if (levelAt(map,fy)!==levelAt(map,ty)) {
           sfx('haste');
@@ -195,7 +208,9 @@ export class App {
         this.hud.log(text);
         if (x !== undefined && y !== undefined) this.adv.toast(text, x, y);
       },
-      townVisit: (_hero, town) => this.openTown(town),
+      townVisit: async (_hero, town) => {
+        if (!this.travelSignal?.aborted) await this.openTown(town);
+      },
       meetHero: (hero, friend) => exchangeDialog(hero, friend),
       enemyTurn: async (player) => {
         setAmbience();
@@ -213,7 +228,7 @@ export class App {
     const hero = heroes.find(h => h.id === selected) ?? heroes[0] ?? null;
     const town = game.townsOf(0)[0];
     if (hero) this.select(hero, true);
-    else if (town) this.adv.focus(town.x, town.y, true);
+    else if (town) this.adv.focus(town.x, town.y - 1.5, true);
     this.refresh();
   }
 
@@ -356,7 +371,9 @@ export class App {
       return;
     }
     const friend = there?.owner === 0 ? there : undefined;
-    const town = friend || g.objAt(x,y) ? undefined : g.townCovering(x, y);
+    // The walkable tiles beside the gate overlap the castle's visual footprint.
+    // A hero on either flank is the target, regardless of allegiance.
+    const town = there || g.objAt(x,y) ? undefined : g.townCovering(x, y);
     const onGate = !!town && town.x === x && town.y === y;
     if (town && town.owner === 0 && (!onGate || !hero)) {
       this.openTown(town);
@@ -454,10 +471,36 @@ export class App {
     this.planned = null;
     this.adv.showPath(null, 0);
     this.hud.update();
+    const travel = new AbortController();
+    this.travelSignal = travel.signal;
+    const { terrain, w } = this.game.state.map;
+    if (path.some(step => terrain[step.y * w + step.x] === T_WATER)) {
+      this.sailingRoute = { path, today: route.today, next: 0 };
+    }
+    const view = this.adv;
+    view.onTravelClick = tile => {
+      if (modalOpen() || this.inTown) return;
+      travel.abort();
+      stopTravel();
+      this.dests.delete(hero.id);
+      if (!tile) return;
+      const { x, y } = tile, g = this.game, map = g.state.map;
+      const there = g.heroAt(x, y);
+      if (there === hero) return;
+      const town = !there && !g.objAt(x, y) ? g.townCovering(x, y) : undefined;
+      const stairs = !there && map.terrain[y * map.w + x] === T_STAIRS && levelAt(map, y) === levelAt(map, hero.y);
+      // Store only the target. Normal click shortcuts could start a second move or open a dialog.
+      this.dests.set(hero.id, {
+        x: town?.x ?? x, y: stairs ? pairedY(map, y) : town?.y ?? y,
+        friendId: there?.owner === hero.owner ? there.id : undefined,
+      });
+    };
     try {
-      const result = await this.game.moveHero(hero, path);
+      const result = await this.game.moveHero(hero, path, false, travel.signal);
       const last = path[path.length-1], map = this.game.state.map;
-      if (result === 'needsBoat') {
+      if (travel.signal.aborted) {
+        sfx('click');
+      } else if (result === 'needsBoat') {
         this.dests.set(hero.id, {x:last.x, y:last.y});
       } else if (hero.x === last.x && hero.y === last.y && this.game.alive(hero) &&
           map.terrain[hero.y*map.w+hero.x] === T_PORT && !this.game.boatAtDock(hero.x,hero.y)) {
@@ -465,6 +508,12 @@ export class App {
         else await this.game.requestBoat(hero);
       }
     } finally {
+      view.onTravelClick = undefined;
+      this.travelSignal = undefined;
+      if (this.sailingRoute) {
+        this.sailingRoute = undefined;
+        view.showPath(null, 0);
+      }
       this.busy = false;
     }
     await this.afterAction();
@@ -552,6 +601,25 @@ export class App {
     this.showMap();
     this.hud.show(true);
     return res;
+  }
+
+  focusOrOpenTown(town: Town) {
+    if (this.busy || this.inTown || modalOpen()) return;
+    // The castle model sits 1.5 tiles behind the gate. Compare the live
+    // camera position so panning away makes the next click recenter again.
+    const { target } = this.adv.cam;
+    const y = town.y - 1.5;
+    const sameLayer = this.adv.level === levelAt(this.game.state.map, town.y);
+    if (sameLayer && Math.hypot(target.x - (town.x + .5), target.z - (y + .5)) < .25) {
+      void this.openTown(town);
+      return;
+    }
+    this.adv.focus(town.x, y);
+    if (!sameLayer) {
+      this.adv.showPath(this.planned, this.route?.today ?? 0);
+      this.listen();
+      this.hud.update();
+    }
   }
 
   async openTown(town: Town) {

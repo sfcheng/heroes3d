@@ -414,8 +414,8 @@ export class Hud {
       const status = t.built ? 'Built today' : 'Nothing built today';
       const label = `${t.name} · ${FACTION_NAMES[t.faction]} · ${status}`;
       card.setAttribute('aria-label', label);
-      card.title = label + ' · Open town (T)';
-      card.onclick = () => app.openTown(t);
+      card.title = label + ' · Center on town · Click again to enter';
+      card.onclick = () => app.focusOrOpenTown(t);
       this.townList.append(card);
     }
 

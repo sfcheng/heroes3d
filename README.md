@@ -27,9 +27,11 @@ Open the local address printed by Vite. The in-game guide is available from the 
 | --- | --- |
 | Plan a route | Click a destination |
 | Travel or cancel | Click again or press **M** to travel. **Backspace** cancels |
+| Redirect | Click during travel to pause after the current step and preview a new route |
 | Inspect a unit or upgrade | Hold the right mouse button for a popup near the cursor. **Shift+F10** keeps details open. |
 | Replay visible enemy movements | **V** or **Replay** below the minimap. **Esc** or **Stop** returns to your previous view. |
 | Open hero, town, spellbook or kingdom | **H**, **T**, **B**, **K** |
+| Town in the side panel | Click to center the map. Click a centered town to enter |
 | Cycle or center heroes | **N**, **C** |
 | View the other map level | **U** on two-level maps |
 | End day | **E** |

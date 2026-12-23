@@ -14,7 +14,7 @@ const pages = {
     [
       upgradeIcon('logistics'),
       'Plan a route',
-      'Click a destination, then click again to travel. Roads cost less movement.',
+      'Click twice to travel. Click during movement to pause and retarget. Press M to resume. Roads cost less movement.',
       'M',
       'Space',
     ],

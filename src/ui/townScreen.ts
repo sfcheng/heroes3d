@@ -10,8 +10,9 @@ import { FACTION_NAMES, type Town } from '../game/types';
 import { heroPortrait } from '../render/portraits';
 import { sfx } from './audio';
 import { addStackUpgrades, infoControl, inspectDwelling, rankSelector, trainingRows } from './promotions';
-import { armyRow, bindDetails, costHtml, creatureButton, h, resIcon, uiRoot } from './dom';
-import { buildingIcon, spellIcon } from './illustrations';
+import { armyRow, bindDetails, costHtml, creatureButton, dialog, h, resIcon, uiRoot } from './dom';
+import { buildingIcon, heroStats, spellIcon } from './illustrations';
+import { openHeroScreen } from './heroScreen';
 import { exchangeDialog } from './exchange';
 import { openSpellbook } from './spellbook';
 import { showControls } from './guide';
@@ -210,7 +211,8 @@ export function openTownScreen(app: App, town: Town): Promise<void> {
         render();
       };
       if (gate || guard) {
-        const swap = h('button', 'btn small', guard ? (gate ? '⇄ Swap heroes' : 'Deploy →') : '← Station');
+        const swap = h('button', 'btn small', guard ? (gate ? '⇄ Swap' : 'Deploy →') : '← Station');
+        if (guard && gate) swap.title = 'Swap heroes';
         swap.onclick = () => {
           if (!g.changeGuard(town)) return note('Free an army slot first.');
           if (guard) app.select(guard);
@@ -228,9 +230,40 @@ export function openTownScreen(app: App, town: Town): Promise<void> {
         const hero = index ? gate : guard;
         const box = h('div', 'army-box');
         const label = h('div', 'army-label', index ? '<b>Visiting hero</b>' : '<b>Garrison</b>');
-        if (hero)
-          label.innerHTML += `<img src="${heroPortrait(hero.defId, p.color)}" alt=""><span>${hero.name}</span>`;
-        if (!hero) label.append(h('small', '', index ? 'At gate · Empty' : 'No commander'));
+        const commander = h('div', 'town-commander');
+        if (hero) {
+          const portrait = h('button', 'commander-frame');
+          const image = h('img');
+          image.src = heroPortrait(hero.defId, p.color);
+          image.alt = '';
+          const caption = h('span');
+          const heroName = h('span');
+          heroName.textContent = hero.name;
+          caption.append(heroName, ' · Lv. ' + hero.level);
+          portrait.title = hero.name + ' · Lv. ' + hero.level;
+          portrait.append(image, caption);
+          portrait.onclick = async () => {
+            await openHeroScreen(app, hero);
+            render();
+          };
+          const inspect = () => {
+            const stats = (['atk', 'def', 'sp', 'kn'] as const).map(k => heroStat(hero, k));
+            void dialog<void>({
+              title: hero.name,
+              body: `<div class="commander-details">Level ${hero.level} ${hero.cls}<div>${heroStats(stats)}</div></div>`,
+              buttons: [{ label: 'Close', value: undefined }], escape: undefined,
+            });
+          };
+          bindDetails(portrait, inspect);
+          commander.append(portrait);
+          label.append(infoControl(hero.name, inspect));
+        } else {
+          const crest = h('div', 'commander-frame vacant', index
+            ? '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M7 54V13h8v7h7v-7h7v10h6V13h7v7h7v-7h8v41H42V40a10 10 0 0 0-20 0v14Z"/></svg>'
+            : buildingIcon(town.faction, 'hall4'));
+          crest.append(h('span', '', index ? 'Empty gate' : 'No commander'));
+          commander.append(crest);
+        }
         const row = armyRow(
           army,
           !gate
@@ -246,7 +279,9 @@ export function openTownScreen(app: App, town: Town): Promise<void> {
               },
         );
         addStackUpgrades(row, g, town, army, hero?.name ?? 'Garrison', refreshTraining);
-        box.append(label, row);
+        const troops = h('div', 'town-troops');
+        troops.append(label, row);
+        box.append(commander, troops);
         return box;
       });
       foot.append(rows[0], controls, rows[1]);

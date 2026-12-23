@@ -47,6 +47,24 @@ function printMap(g: Game) {
   console.log(rows.join('\n'));
 }
 
+async function checkTravelPause() {
+  const g = Game.create({ scenario: MAPS[0], difficulty: 1 });
+  const hero = g.heroesOf(0)[0];
+  const start = { x: hero.x, y: hero.y, move: hero.move };
+  const friend = g.spawnHero('isolde', 0, hero.x + 2, hero.y + 1);
+  const path = g.path(hero, friend.x, friend.y)!;
+  const travel = new AbortController();
+  g.hooks.heroStep = async () => travel.abort();
+  g.hooks.meetHero = async () => { throw new Error('Reached cancelled meeting'); };
+  await g.moveHero(hero, path, false, travel.signal);
+  assert(hero.x === path[0].x && hero.y === path[0].y, 'pause at completed step');
+  assert(hero.move === start.move - path[0].cost, 'pause only charges completed step');
+  const back = g.path(hero, start.x, start.y);
+  assert(back?.length, 'new destination from pause');
+  await g.moveHero(hero, back);
+  assert(hero.x === start.x && hero.y === start.y, 'resume toward replacement destination');
+}
+
 async function checkMeetings() {
   const g = Game.create({ scenario: MAPS[0], difficulty: 1 });
   const a = g.heroesOf(0)[0];
@@ -808,6 +826,7 @@ checkMarketAndTurns();
 await checkSieges();
 await checkReplay();
 const verbose = process.argv.includes('-v');
+await checkTravelPause();
 await checkMeetings();
 await checkRivals();
 checkRecruitment();

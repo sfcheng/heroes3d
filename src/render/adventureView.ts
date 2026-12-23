@@ -78,6 +78,7 @@ export class AdventureView implements View {
   cam = new OrbitCam();
   camera = this.cam.camera;
   onTileClick: (x: number, y: number, e: PointerEvent) => void = () => {};
+  onTravelClick?: (tile: { x: number; y: number } | null) => void;
   onTileHover: (x: number, y: number) => void = () => {};
   onKeyDown: (e: KeyboardEvent) => void = () => {};
 
@@ -375,6 +376,9 @@ export class AdventureView implements View {
     geo.setAttribute('exploration', this.visibility);
     geo.computeVertexNormals();
     this.water = new THREE.Mesh(geo, seaMaterial(this.tide,levels===2 ? w : 1e4));
+    // The transparent ocean spans the map. Distance sorting by its center can
+    // otherwise draw it over translucent route markers on the far shore.
+    this.water.renderOrder = -1;
     this.water.receiveShadow = true;
     this.water.position.y = -0.18;
     this.scene.add(this.water);
@@ -878,9 +882,13 @@ export class AdventureView implements View {
       if (open) this.destinationMarker = m;
       m.visible = true;
       m.rotation.y = 0;
-      m.position.copy(this.tilePos(st.x, st.y, open ? 0.5 : 0.22));
-      m.scale.setScalar(open ? 2.1 : 1);
-      (m.material as THREE.MeshBasicMaterial).color.setHex(i < stepsToday ? 0x6dff5a : 0xffb547);
+      const map = this.game.state.map;
+      const sea = map.terrain[st.y * map.w + st.x] === T_WATER;
+      m.position.copy(this.tilePos(st.x, st.y, open ? 0.5 : sea ? 0.32 : 0.22));
+      m.scale.setScalar(open ? 2.1 : sea ? 1.35 : 1);
+      const material = m.material as THREE.MeshBasicMaterial;
+      material.opacity = sea ? .8 : .54;
+      material.color.setHex(i < stepsToday ? 0x6dff5a : 0xffb547);
     });
   }
 
@@ -1002,7 +1010,8 @@ export class AdventureView implements View {
   onClick(e: PointerEvent) {
     if (e.button !== 0) return;
     const t = this.pick(e);
-    if (t) this.onTileClick(t.x, t.y, e);
+    if (this.onTravelClick) this.onTravelClick(t);
+    else if (t) this.onTileClick(t.x, t.y, e);
   }
 
   onWheel(e: WheelEvent) {

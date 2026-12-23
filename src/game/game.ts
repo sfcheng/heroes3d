@@ -453,11 +453,12 @@ export class Game {
   }
 
   /** Walks a hero along a path until it ends, the hero runs out of movement, or something happens. */
-  async moveHero(hero: Hero, path: PathStep[], automated = false): Promise<'needsBoat' | void> {
+  async moveHero(hero: Hero, path: PathStep[], automated = false, signal?: AbortSignal): Promise<'needsBoat' | void> {
     if (hero.stationedAt !== undefined) return;
     const s = this.state;
     for (const st of path) {
-      if (!this.alive(hero) || s.winner !== null) break;
+      // Finish the current tile (including mandatory encounters) before pausing.
+      if (signal?.aborted || !this.alive(hero) || s.winner !== null) break;
       const site = this.objAt(st.x, st.y);
       const obj = site?.type === 'door' ? undefined : site;
       const other = this.heroAt(st.x, st.y);
