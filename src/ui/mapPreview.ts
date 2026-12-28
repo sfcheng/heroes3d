@@ -10,7 +10,7 @@ export function mapPreview(scenario: Scenario, underground = false) {
   const key = scenario.id + (underground ? '-below' : '');
   const existing = previews.get(key);
   if (existing) return existing;
-  const { map, towns } = generateMap({ s: scenario.seed }, 1, scenario);
+  const { map, towns, objects } = generateMap({ s: scenario.seed }, 1, scenario);
   const { w } = map;
   const offset = underground ? w*w : 0;
   const layer = (values: number[]) => values.slice(offset,offset+w*w);
@@ -43,7 +43,9 @@ export function mapPreview(scenario: Scenario, underground = false) {
     const shade = Math.floor(12 * (tileH[i] - 0.2) + 3 * Math.sin(i * 32));
     c.fillStyle = underground && t === T_MOUNTAIN ? '#191625' : t === T_MOUNTAIN ? '#847966' : t === T_SAND ? '#daba76'
       : t >= 6 ? terrainInk[t] : t === T_DIRT ? '#a28a54' : decor[i] === D_TREE ? '#386446' : 'hsl(82,35%,' + (42 + shade) + '%)';
-    c.fillRect(x, y, 1.06, 1.06);
+    c.beginPath();
+    c.arc(x+.5,y+.5,.79+.09*Math.sin(i*53),0,Math.PI*2);
+    c.fill();
   }
 
   const triangle = (x: number, y: number, radius: number, height: number, color: string) => {
@@ -55,7 +57,7 @@ export function mapPreview(scenario: Scenario, underground = false) {
     c.fill();
   };
   for (let i = 0; i < terrain.length; i++) {
-    const x = i % w + 0.5, y = Math.floor(i / w) + 0.8;
+    const x = i % w + 0.5 + .26*Math.sin(i*19), y = Math.floor(i / w) + 0.8 + .22*Math.cos(i*13);
     if (terrain[i] === T_MOUNTAIN && !underground) {
       const peak = Math.min(3, tileH[i] * 1.22);
       triangle(x, y, 1.05, peak, '#534e49');
@@ -66,14 +68,22 @@ export function mapPreview(scenario: Scenario, underground = false) {
       triangle(x - 0.08, y - 0.46, 0.48, 1.24, '#286343');
     }
   }
-  for (const [radius, color] of [[0.67, '#70532d'], [0.44, '#ffdb89']] as const) {
-    c.fillStyle = color;
+  // Trace connected roads in a single pass per stroke so the joints disappear.
+  c.lineCap='round';
+  for (const [width, color] of [[1.06, '#684225'], [.58, '#ffe3a6']] as const) {
+    c.lineWidth = width;
+    c.strokeStyle = color;
+    c.beginPath();
     terrain.forEach((t, i) => {
       if (t !== T_ROAD) return;
-      c.beginPath();
-      c.arc(i % w + 0.5, Math.floor(i / w) + 0.5, radius, 0, Math.PI * 2);
-      c.fill();
+      for (const d of [1,w,w-1,w+1]) {
+        const j=i+d;
+        if (terrain[j]!==T_ROAD || Math.abs(j%w-i%w)>1) continue;
+        c.moveTo(i%w+.5,Math.floor(i/w)+.5);
+        c.lineTo(j%w+.5,Math.floor(j/w)+.5);
+      }
     });
+    c.stroke();
   }
   terrain.forEach((t,i) => {
     if (t!==T_PORT && t!==T_STAIRS) return;
@@ -103,5 +113,24 @@ export function mapPreview(scenario: Scenario, underground = false) {
     c.restore();
   });
   previews.set(key, canvas);
+  for (const o of objects) if (o.type === 'beacon') {
+    paintBeacon(c, o.x+.5, o.y+.5, w/32, '#ffcf62');
+  }
   return canvas;
+}
+
+export function paintBeacon(c: CanvasRenderingContext2D, x:number, y:number, r:number, color:string) {
+  c.save();
+  c.translate(x,y);
+  c.scale(r,r);
+  c.rotate(Math.PI/4);
+  c.fillStyle=color;
+  c.fillRect(-.8,-.8,1.6,1.6);
+  c.strokeStyle='#24142a';
+  c.lineWidth=.56;
+  c.strokeRect(-.8,-.8,1.6,1.6);
+  c.strokeStyle='#fff2b5';
+  c.lineWidth=.23;
+  c.strokeRect(-.8,-.8,1.6,1.6);
+  c.restore();
 }

@@ -4,6 +4,7 @@ import { MAPS, type Scenario } from '../game/mapgen';
 import { personalBest } from '../game/records';
 import { showControls } from './guide';
 import { mapPreview } from './mapPreview';
+import { HOLD_DAYS } from '../game/beacons';
 import { FACTIONS, FACTION_NAMES, PLAYER_COLORS } from '../game/types';
 import { factionCreatures } from '../data/creatures';
 import { SPELLS, spellDesc } from '../data/spells';
@@ -36,11 +37,21 @@ export function showSetup(
     root.className = 'campaign setup';
     const panel = h('section', 'campaign-panel', '<h1>New Game</h1>');
     const columns = h('div', 'campaign-columns');
-    const map = h('section', 'campaign-map', '<h3>Map</h3>');
+    const map = h('section', 'campaign-map');
+    const modes = h('div','campaign-modes');
+    const objective = h('div','campaign-objective');
     const picker = h('div', 'map-picker');
     const select = h('select');
     select.setAttribute('aria-label', 'Map');
-    for (const m of MAPS) select.add(new Option(m.name, m.id, false, m === scenario));
+    let maps: Scenario[] = [];
+    const last = [0,0];
+    const switchMode = (mode:number) => {
+      maps = MAPS.filter(m => Number('beacons' in m) === mode);
+      select.replaceChildren(...maps.map(m => new Option(m.name,m.id)));
+      [...modes.children].forEach((b,i)=>b.setAttribute('aria-pressed', String(mode===i)));
+      chooseMap(last[mode]);
+    };
+    modes.append(button('Conquest','',()=>switchMode(0)),button('◆ Dominion','',()=>switchMode(1)));
     const preview = h('div', 'campaign-preview');
     const info = h('div', 'map-info');
     const best = h('div', 'map-best');
@@ -50,8 +61,12 @@ export function showSetup(
       best.title = record ? 'Fastest victory on this difficulty' : '';
     }
     function chooseMap(i: number) {
-      select.selectedIndex = (i + MAPS.length) % MAPS.length;
-      scenario = MAPS[select.selectedIndex];
+      select.selectedIndex = (i + maps.length) % maps.length;
+      scenario = maps[select.selectedIndex];
+      last[Number('beacons' in scenario)] = select.selectedIndex;
+      objective.textContent = 'beacons' in scenario
+        ? 'Hold ' + Math.ceil(scenario.beacons/2) + ' of ' + scenario.beacons + ' beacons for ' + HOLD_DAYS + ' dawns'
+        : 'Defeat all rival kingdoms';
       showRecord();
       const below = 'underground' in scenario && scenario.underground.some(seat => seat === 0);
       const canvas = mapPreview(scenario, below);
@@ -80,8 +95,8 @@ export function showSetup(
     next.setAttribute('aria-label', 'Next map');
     select.onchange = () => chooseMap(select.selectedIndex);
     picker.append(prev, select, next);
-    chooseMap(select.selectedIndex);
-    map.append(picker, preview, info);
+    switchMode(0);
+    map.append(modes, picker, preview, info, objective);
 
     const side = h('section', 'campaign-party', '<h3>Faction</h3>');
     const factions = h('div', 'faction-strip');
@@ -108,7 +123,7 @@ export function showSetup(
               title: spell.name,
               escape: undefined,
               body: `<div class="initial-spell">${spellIcon(id)}<b>Level ${spell.level} · ${spell.mana} mana</b>
-              <p>${spellDesc(spell, hero.stats[2])}</p></div>`,
+              <p>${spellDesc(spell, hero.stats[2], { [hero.skill]: 1 })}</p></div>`,
               buttons: [{ label: 'Close', value: undefined, primary: true }],
             });
           const icon = button(spellIcon(id), 'spell-choice', inspect);

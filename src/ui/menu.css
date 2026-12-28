@@ -87,6 +87,15 @@
 .campaign-columns h3:first-child { margin-top: 0; }
 .map-picker, .difficulty-strip, .faction-strip, .hero-strip, .troop-strip { display: grid; gap: 7px; }
 .map-picker { grid-template-columns: 36px 1fr 36px; }
+.campaign-modes { display:grid; grid-template-columns:1fr 1fr; gap:7px; margin-bottom:10px; }
+.campaign-modes button { padding:7px 0; font: 15px Georgia,serif; }
+.campaign-objective { color:#ffdc94; text-align:center; margin-top:5px; font: 15px Georgia,serif; }
+.campaign-map .campaign-preview { width:min(100%,32vh); }
+@media (max-height:750px) {
+  .campaign-modes { margin-bottom:7px; }
+  .campaign-modes button { padding:5px 0; font-size:14px; }
+  .campaign-objective {font-size:14px;}
+}
 .map-picker .cycle { font: 27px Georgia, serif; color: var(--shine); }
 .map-picker select { min-width: 0; text-align: center; font: 18px Georgia, serif; color-scheme: dark; }
 .campaign-preview {
@@ -143,7 +152,10 @@
 .initial-spell { text-align: center; }
 .initial-spell .atlas-icon { display: block; width: 72px; margin: 6px auto 16px; }
 .campaign-party h3 small {float: right; font-size: 11px; letter-spacing: normal; text-transform: none; font-weight: 400; }
-.hero-summary .atlas-icon { width: 24px; }
+.campaign .hero-summary .atlas-icon { width: 40px; }
+.campaign .hero-summary div {flex-wrap:wrap;}
+.campaign .hero-summary .starting-spells {flex-wrap:wrap;}
+.campaign .hero-summary .known-skill .atlas-icon {width:34px;}
 .troop-strip { grid-template-columns: repeat(7,minmax(0,1fr)); }
 .troop-strip img { width: 100%; aspect-ratio: 1; border-radius: 3px; }
 .campaign .troop-strip button:has(span) { border-color: var(--shine); }
@@ -205,6 +217,6 @@
   .hero-summary strong { font-size: 16px; }
   .hero-summary div { flex-wrap: wrap; }
   .hero-summary div + div { gap: 6px; }
-  .hero-summary .atlas-icon { width: 19px; }
+  .campaign .hero-summary .atlas-icon { width: 34px; }
   .campaign-panel .realm-action { font-size: 16px; }
 }

@@ -85,7 +85,7 @@ export function mapAction(game: Game, x: number, y: number): keyof typeof mapCur
   if (obj?.type === 'monster') return 'battle';
   if (game.monsterNear(x, y)) return 'guarded';
   if (!obj) return map.terrain[tile] === T_WATER ? 'sail' : 'move';
-  if (obj.type === 'mine') return obj.owner === game.human.id ? 'none' : 'claim';
+  if (obj.type === 'mine' || obj.type === 'beacon') return obj.owner === game.human.id ? 'none' : 'claim';
   if (obj.type === 'market' || obj.type === 'habitat') return obj.type;
   if (obj.type === 'door') return obj.doorMode === 'exit' ? 'move' : 'door';
   if (obj.type === 'artifact' || obj.type === 'resource' || obj.type === 'chest') return 'pickup';

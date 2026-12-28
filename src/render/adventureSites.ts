@@ -21,6 +21,50 @@ function ring(
   g.add(put(hoop, x, y, z, flat ? Math.PI / 2 : 0));
 }
 
+/** Three gilded buttresses support an orrery. The heart changes colour on capture. */
+export function beaconModel(color: number) {
+  const base = new THREE.Group(), root = new THREE.Group(), crown = new THREE.Group();
+  const gold = {tex:'gold'} as const;
+  const dark = 0x413951;
+  for (let i=0;i<4;i++) {
+    const r = .62-i*.066;
+    base.add(put(cyl(r-.02,r,.11,i%2?dark:0xb3a597,12,stone),0,i*.1+.045,0));
+    ring(base,r-.016,.016,BRASS,0,i*.1+.1,0,true);
+  }
+  base.add(put(cyl(.18,.32,.53,dark,12,stone),0,.64,0));
+  for(let i=0;i<6;i++) {
+    const a = i*tau/6;
+    const rib = new THREE.Group();
+    rib.rotation.y = a;
+    const tall = i%2===0;
+    rib.add(put(cyl(.064,.115,tall?.91:.49,0xd0be93,6,stone),0,tall?.82:.6,.33,-.13));
+    rib.add(put(cone(.1,.31,BRASS,6,gold),0,tall?1.4:.98,.27));
+    rib.add(put(gem(.06,color),0,.49,.45));
+    base.add(rib);
+  }
+  ring(base,.34,.045,BRASS,0,.85,0,true);
+  root.add(bake(base));
+  for (const sign of [-1,1]) {
+    const hoop = new THREE.Group();
+    ring(hoop,.405,.018,0xf6c765,0,0,0);
+    hoop.rotation.y = sign*.85;
+    hoop.rotation.x = .47;
+    for (const end of [-1,1]) hoop.add(put(gem(.055,0xffdc75),end*.405,0,0));
+    crown.add(hoop);
+  }
+  const heart = gem(.255,color,{ emissive:color });
+  heart.scale.y = 1.64;
+  const orbits = bake(crown);
+  root.add(heart,orbits);
+  root.userData.anim = (t:number) => {
+    heart.position.y = orbits.position.y = 1.64+.05*Math.sin(t*2);
+    heart.rotation.y = t*.76;
+    orbits.rotation.y = -t*.52;
+  };
+  root.userData.anim(0);
+  return root;
+}
+
 function booth(g: THREE.Group, width: number, color: number) {
   for (const side of [-1, 1]) {
     for (const z of [-0.29, 0.3]) g.add(put(cyl(0.021, 0.03, 0.78, WOOD, 7, timber), side * width * 0.46, 0.38, z));

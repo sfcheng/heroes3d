@@ -1,3 +1,5 @@
+import { BEACON_NAMES, dominion, HOLD_DAYS } from './beacons';
+import { T_ASH } from './types';
 import { buildingsFor, downgradeCapitol, HERO_LIMIT } from '../data/buildings';
 import { CREATURES } from '../data/creatures';
 import { ARTIFACTS, HEROES, SKILLS } from '../data/heroes';
@@ -120,7 +122,7 @@ function valid(s: GameState) {
   if (levels !== undefined && ((levels !== 1 && levels !== 2) || h !== w * levels)) return false;
   const tiles = (a: number[], max: number) => a.length === w * h && list(a, (n) => integer(n, 0, max));
   if (
-    !tiles(terrain, levels ? T_STAIRS : 5) ||
+    !tiles(terrain, levels ? T_STAIRS : T_ASH) ||
     (s.boats !== undefined &&
       (!levels ||
         !list(s.boats, (i) => integer(i, 0, w * w - 1) && terrain[i] === T_WATER) ||
@@ -241,7 +243,11 @@ function valid(s: GameState) {
       case 'market': return true;
       case 'habitat': return known(habitats,o.creature) && integer(o.count);
       case 'monster':
-        return known(CREATURES, o.creature) && integer(o.count, 1);
+        return known(CREATURES, o.creature) && integer(o.count, 1) &&
+          (o.escort === undefined || (o.escort.length <= 2 &&
+            list(o.escort, t => known(CREATURES,t.id) && integer(t.n,1))));
+      case 'beacon':
+        return integer(o.beacon,0,BEACON_NAMES.length-1) && (o.owner === -1 || owner(o.owner!));
       case 'mine':
         return RES_IDS.includes(o.res!) && (o.owner === -1 || owner(o.owner!));
       case 'resource':
@@ -262,6 +268,11 @@ function valid(s: GameState) {
     }
   });
   if (!validObjects) return false;
+  const {sites, leader} = dominion(s);
+  if (sites.length && (![3,5].includes(sites.length) || new Set(sites.map(o => o.beacon)).size !== sites.length)) return false;
+  if (s.dominion !== undefined && (!s.dominion || !leader || s.dominion.owner !== leader.id ||
+      !integer(s.dominion.days,0,HOLD_DAYS-1))) return false;
+  if (leader && !s.dominion) return false;
   for (const [at,door] of doors) {
     const other=doors.get(door.link!);
     const expected=door.doorMode==='both'?'both':door.doorMode==='entrance'?'exit':'entrance';

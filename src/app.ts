@@ -11,8 +11,8 @@ import { Engine } from './render/engine';
 import { finishStride, prepareSounds, setAmbience, stopTravel, travelSound, sfx } from './ui/audio';
 import { surroundings } from './game/soundscape';
 import { visitSite } from './ui/adventureSites';
-import { costHtml, dialog, message, modalOpen } from './ui/dom';
-import { chestDialog, openHeroScreen } from './ui/heroScreen';
+import { costHtml, dialog, hex, message, modalOpen } from './ui/dom';
+import { chestDialog, spoilsDialog, openHeroScreen } from './ui/heroScreen';
 import { showArtifact } from './ui/artifacts';
 import { inspectOnHold } from './ui/dialog';
 import { mapAction, mapCursors } from './ui/adventureCursors';
@@ -24,6 +24,9 @@ import { showGameMenu } from './ui/menu';
 import { showControls } from './ui/guide';
 import { openTownScreen } from './ui/townScreen';
 import { openSpellbook } from './ui/spellbook';
+import { castTravel, travelTargets } from './game/travelMagic';
+import { chooseLanding } from './ui/travelMagic';
+import type { SpellDef } from './data/spells';
 import { exchangeDialog } from './ui/exchange';
 import { battleBriefing } from './ui/battleBriefing';
 import { kingdom, weekReport } from './ui/kingdom';
@@ -66,7 +69,14 @@ export class App {
     try {
       const saved = raw === undefined ? latestSave(localStorage) : decodeSave(raw);
       if (!saved) return false;
-      this.start(new Game(saved.state), saved.selected, saved.destinations);
+      const game = new Game(saved.state);
+      // Heroes already at a guild in an older campaign need not leave and re-enter.
+      for (const town of saved.state.towns) {
+        for (const hero of [game.visitingHero(town), game.townHero(town)]) {
+          if (hero) game.learnSpells(hero, town);
+        }
+      }
+      this.start(game, saved.selected, saved.destinations);
       this.hud.log('recovered' in saved && saved.recovered ? 'Recovered an earlier autosave.' : 'Game loaded.');
       return true;
     } catch {
@@ -194,6 +204,7 @@ export class App {
         return build;
       },
       chest: (hero, gold, xp) => chestDialog(hero, gold, xp),
+      spoils: spoilsDialog,
       artifactFound: (hero, id) => {
         sfx('artifact');
         return showArtifact(id, hero.name);
@@ -242,7 +253,9 @@ export class App {
     const path = this.planned, hero = this.hero;
     if (!hero || !path?.length) return null;
     const map=this.game.state.map;
-    return { ...this.game.journey(hero, path), target: path[path.length - 1],
+    const target = path[path.length-1], goal = this.dests.get(hero.id);
+    return { ...this.game.journey(hero, path), target,
+      intermediate: !!goal && goal.friendId===undefined && !target.door && (goal.x!==target.x || goal.y!==target.y),
       portal:path.some(t=>t.door),
       sailing: path.some(t=>map.terrain[t.y*map.w+t.x]===T_WATER),
       crossing: path.some(t=>levelAt(map,t.y)!==levelAt(map,hero.y)) };
@@ -281,7 +294,7 @@ export class App {
         const site=this.game.objAt(target.x,target.y);
         if(site?.type==='door' && site.doorMode!=='exit' && d?.friendId===undefined)
           this.planned=this.game.doorPath(hero,site);
-        else if(target.x!==hero.x || target.y!==hero.y) this.planned=this.game.path(hero,target.x,target.y);
+        else if(target.x!==hero.x || target.y!==hero.y) this.planned=this.game.adventurePath(hero,target.x,target.y);
       }
       if (!this.planned) this.dests.delete(hero.id);
     }
@@ -382,11 +395,12 @@ export class App {
     if (!hero) return;
     const tx = town ? town.x : x, ty = town ? town.y : y;
     const last = this.planned?.[this.planned.length - 1];
-    if (last && last.x === tx && last.y === ty) {
+    const goal = this.dests.get(hero.id);
+    if (last && ((last.x === tx && last.y === ty) || (this.route?.intermediate && goal?.x===tx && goal.y===ty))) {
       this.moveSelected();
       return;
     }
-    const path = g.path(hero, tx, ty);
+    const path = g.adventurePath(hero, tx, ty);
     if (path) this.dests.set(hero.id, { x: tx, y: ty, friendId: friend?.id });
     else {
       this.dests.delete(hero.id);
@@ -428,7 +442,7 @@ export class App {
       case 'Enter': e.preventDefault(); this.endTurn(); break;
       case 'KeyN': e.preventDefault(); this.nextHero(); break;
       case 'KeyH': if (this.hero) this.openHero(this.hero); break;
-      case 'KeyB': if (this.hero) openSpellbook(this.hero); break;
+      case 'KeyB': this.mapBook(); break;
       case 'KeyK': kingdom(this); break;
       case 'Backspace': e.preventDefault(); this.cancelRoute(); break;
       case 'KeyT': {
@@ -444,6 +458,51 @@ export class App {
   }
 
   // ---------- actions ----------
+
+  mapBook() {
+    const hero = this.hero;
+    if (this.busy || this.inTown || !hero || modalOpen()) return;
+    openSpellbook(hero, undefined, spell => void this.travelSpell(hero, spell));
+  }
+
+  private async travelSpell(hero: Hero, spell: SpellDef) {
+    const targets = travelTargets(this.game, hero, spell.id);
+    if (!targets.length) {
+      const reason = spell.id === 'summonBoat' ? 'Stand on shore with free water nearby and an empty, discovered boat in range.'
+        : spell.id === 'townPortal' ? 'You need a free friendly town gate and enough movement.'
+        : spell.id === 'waterWalk' ? 'Stand on shore facing a clear, explored bank within walking range.'
+        : 'No clear explored landing within range and remaining movement.';
+      await message(spell.name, reason);
+      return;
+    }
+    this.busy = true;
+    this.adv.showPath(null, 0);
+    this.hud.update();
+    try {
+      const target = await chooseLanding(this, hero, spell, targets);
+      if (!target) return;
+      const { x, y } = target;
+      const start = { x: hero.x, y: hero.y };
+      if (!castTravel(this.game, hero, spell.id, x, y)) return;
+      this.dests.delete(hero.id);
+      stopTravel();
+      if (spell.id === 'summonBoat') {
+        sfx('moor');
+        this.adv.sync();
+      } else if (spell.id === 'fly' || spell.id === 'waterWalk') {
+        sfx(spell.id === 'fly' ? 'haste' : 'moor');
+        await this.adv.magicCrossing(hero, start, spell.id === 'fly');
+      } else {
+        sfx('dimension');
+        await this.adv.crossDoor(hero, x, y);
+      }
+      this.adv.toast(spell.name, x, y, hex(spell.color));
+    } finally {
+      this.busy = false;
+      this.replan();
+      this.refresh();
+    }
+  }
 
   async moveSelected() {
     const hero = this.hero;
@@ -466,7 +525,7 @@ export class App {
       this.hud.log('Continue tomorrow.');
       return;
     }
-    if (!route.days) this.dests.delete(hero.id);
+    if (!route.days && !this.route?.intermediate) this.dests.delete(hero.id);
     this.engine.canvas.style.cursor = mapCursors.move.css;
     this.planned = null;
     this.adv.showPath(null, 0);

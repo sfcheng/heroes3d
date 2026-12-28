@@ -1,4 +1,4 @@
-import { SPELL_LIST, spellDesc, type SpellDef } from '../data/spells';
+import { SCHOOLS, schoolBonus, SPELL_LIST, spellDesc, type SpellDef } from '../data/spells';
 import { heroStat, maxMana } from '../game/rules';
 import type { Hero } from '../game/types';
 import { h, openModal } from './dom';
@@ -7,9 +7,9 @@ import { sfx } from './audio';
 import './spellbook.css';
 
 /** The same personal spellbook is used for browsing and combat targeting. */
-export function openSpellbook(hero: Hero, choose?: (spell: SpellDef) => void) {
+export function openSpellbook(hero: Hero, choose?: (spell: SpellDef) => void, travel?: (spell: SpellDef) => void) {
   const power = heroStat(hero, 'sp');
-  const known = SPELL_LIST.filter((spell) => hero.spells.includes(spell.id));
+  const known = SPELL_LIST.filter(spell => hero.spells.includes(spell.id) && (!choose || spell.kind !== 'travel'));
   const book = h('section', 'grimoire');
   book.setAttribute('role', 'dialog');
   book.setAttribute('aria-modal', 'true');
@@ -51,28 +51,36 @@ export function openSpellbook(hero: Hero, choose?: (spell: SpellDef) => void) {
     e.stopPropagation();
   }
   close.onclick = finish;
-  for (const support of [false, true]) {
-    const entries = known.filter((spell) => support === (spell.kind === 'buff' || spell.kind === 'heal'));
+  const groups = known.some(s => s.kind === 'travel')
+    ? ['Adventure', 'Battle'] : ['Damage & Curses', 'Blessings & Healing'];
+  for (const group of groups) {
+    const entries = known.filter(s => {
+      if (group === 'Adventure') return s.kind === 'travel';
+      if (group === 'Battle') return s.kind !== 'travel';
+      return (group === 'Blessings & Healing') === (s.kind === 'buff' || s.kind === 'heal');
+    });
     if (!entries.length) continue;
     const page = h('div', 'book-page');
-    page.append(h('h3', '', support ? 'Blessings & Healing' : 'Damage & Curses'));
+    page.append(h('h3', '', group));
     for (const spell of entries) {
+      const bonus = schoolBonus(spell, hero.skills);
       const low = hero.mana < spell.mana;
-      const state = low ? 'Low mana' : choose ? 'Cast' : '';
+      const cast = spell.kind === 'travel' ? travel : choose;
+      const state = low ? 'Low mana' : cast ? 'Cast' : '';
       const entry = h(
-        choose ? 'button' : 'div',
+        cast ? 'button' : 'div',
         'spell-entry' + (low ? ' low' : ''),
         `${spellIcon(spell.id)}<span class="spell-copy">
         <span class="spell-name"><b>${spell.name}</b><em>${spell.mana} mana</em></span>
-        <span class="spell-desc">${spellDesc(spell, power)}</span>
-        <span class="spell-meta">Level ${['I', 'II', 'III'][spell.level - 1]}${state ? ' · ' + state : ''}</span>
+        <span class="spell-desc">${spellDesc(spell, power, hero.skills)}</span>
+        <span class="spell-meta">${SCHOOLS[spell.school]}${bonus ? ` +${bonus} SP` : ''} · Level ${['I', 'II', 'III'][spell.level - 1]}${state ? ' · ' + state : ''}</span>
         </span>`,
       );
-      if (entry instanceof HTMLButtonElement && choose) {
+      if (entry instanceof HTMLButtonElement && cast) {
         entry.disabled = low;
         entry.onclick = () => {
           finish();
-          choose(spell);
+          cast(spell);
         };
       }
       page.append(entry);
@@ -80,7 +88,9 @@ export function openSpellbook(hero: Hero, choose?: (spell: SpellDef) => void) {
     pages.append(page);
   }
   if (!known.length) pages.append(h('div', 'book-page book-empty', 'No spells learned yet.'));
-  const note = choose && known.length
+  const note = groups[0] === 'Adventure'
+    ? (travel ? 'Select an adventure spell. Confirm a destination to cast.' : 'Cast adventure spells from the map spellbook (B).')
+    : choose && known.length
     ? 'Choose a spell, then select its target.'
     : 'Visit a Mage Guild to learn the spells it offers.';
   book.append(header, pages, h('footer', '', note));

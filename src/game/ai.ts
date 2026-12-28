@@ -4,7 +4,8 @@ import { CREATURES } from '../data/creatures';
 import type { Game } from './game';
 import { flood, pathTo, type PathStep } from './path';
 import { armyPower, heroPower, maxAffordable, maxMana, weekOf } from './rules';
-import type { Hero, MapObj, Player, Town } from './types';
+import type { Hero, Player, Town } from './types';
+import { monsterPower } from './warbands';
 
 const BUILD_ORDER = [
   'dwell2', 'dwell3', 'hall2', 'dwell2Plus', 'fort', 'dwell4', 'market', 'guild1', 'hall3',
@@ -35,7 +36,6 @@ function reinforce(g: Game, town: Town) {
   if (hero) g.recruitAll(town, basic);
 }
 
-const monsterPower = (m: MapObj) => CREATURES[m.creature!].power * m.count!;
 
 interface Target {
   path: PathStep[];
@@ -67,14 +67,20 @@ function pickTarget(g: Game, p: Player, h: Hero): Target | null {
     own.length > 0 && rivals.length > 0 && nearest(rivals, x, y) < nearest(own, x, y) * 0.75;
 
   for (const o of s.objects) {
-    if (!aggressive && rivalTurf(o.x, o.y)) continue;
+    if (o.type !== 'beacon' && !aggressive && rivalTurf(o.x, o.y)) continue;
     let v = 0;
     switch (o.type) {
+      case 'beacon':
+        if (o.owner !== p.id && !displaced) {
+          // Break an opponent's hold first, even before open hostilities.
+          v = s.dominion?.owner === o.owner ? 30000 : o.owner === -1 ? 8500 : 13000;
+        }
+        break;
       case 'resource': v = o.res === 'gold' ? o.amount! : 700; break;
       case 'chest': v = 1500; break;
       case 'artifact': v = 3000; break;
       case 'mine': v = o.owner === p.id ? 0 : o.res === 'gold' ? 8000 : 4000; break;
-      case 'monster': v = 1200; break;
+      case 'monster': v = o.escort ? 2400 : 1200; break;
       case 'statStone': v = h.visited.includes(o.id) ? 0 : 1500; break;
       case 'learnStone': v = h.visited.includes(o.id) ? 0 : 1500; break;
       case 'well': v = h.mana < maxMana(h) / 2 ? 400 : 0; break;
@@ -85,7 +91,8 @@ function pickTarget(g: Game, p: Player, h: Hero): Target | null {
   }
   for (const e of s.heroes) {
     if (e.owner === p.id || g.townAt(e.x, e.y)) continue;
-    const invading = nearest(own, e.x, e.y) <= (aggressive ? 16 : 6);
+    const contest = s.objects.some(o => o.type === 'beacon' && o.owner === p.id && Math.hypot(o.x-e.x,o.y-e.y) < 5);
+    const invading = contest || nearest(own, e.x, e.y) <= (aggressive ? 16 : 6);
     // When a rival can retake a town next turn, intercept comparable
     // armies instead of endlessly passing them on the way to empty gates.
     const margin = aggressive && invading ? 1.05 : 1.25;

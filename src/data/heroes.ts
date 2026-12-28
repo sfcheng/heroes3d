@@ -1,5 +1,6 @@
 import type { FactionId, StatId } from '../game/types';
 import { factionCreatures } from './creatures';
+import { SCHOOLS, SCHOOL_STEP, SPELL_LIST } from './spells';
 
 export interface SkillDef {
   id: string;
@@ -14,6 +15,10 @@ export const SKILL_LEVELS = ['', 'Basic', 'Advanced', 'Expert'];
 export const MAX_SKILLS = 6;
 
 const skills: SkillDef[] = [
+  ...Object.entries(SCHOOLS).map(([id, element]): SkillDef => ({
+    id, name: element + ' Magic', effect: element + ' Spellpower', step: SCHOOL_STEP, unit: '',
+    desc: 'Strengthens ' + SPELL_LIST.filter(s => s.school === id).map(s => s.name).join(', ') + '.',
+  })),
   { id: 'offense', name: 'Offense', effect: 'Melee damage', step: 10, unit: '%', desc: 'Your troops deal more damage in close combat.' },
   { id: 'archery', name: 'Archery', effect: 'Ranged damage', step: 12, unit: '%', desc: 'Your troops deal more damage with ranged attacks.' },
   { id: 'defense', name: 'Defense', effect: 'Damage taken', step: -8, unit: '%', desc: 'Your troops take less damage from melee and ranged attacks.' },

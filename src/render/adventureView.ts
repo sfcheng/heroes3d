@@ -38,7 +38,7 @@ import {
 } from './models';
 import { caveTextures, groundMaterial } from './textures';
 import { TownModel } from './factionTowns';
-import { dimensionDoor, habitatModel, marketModel } from './adventureSites';
+import { beaconModel, dimensionDoor, habitatModel, marketModel } from './adventureSites';
 import { field, hash } from '../core/noise';
 import { caveLighting, roadCoverage } from './landscape';
 import { caveMaterial } from './caveMaterial';
@@ -589,6 +589,7 @@ export class AdventureView implements View {
   private makeObject(o: MapObj): { obj: THREE.Object3D; rig?: Rig } {
     switch (o.type) {
       case 'market': return { obj:marketModel() };
+      case 'beacon': return {obj:beaconModel(this.game.state.players[o.owner!]?.color ?? 0xffc155)};
       case 'habitat': return { obj:habitatModel(o.creature!) };
       case 'door': return { obj:dimensionDoor(o.doorMode!) };
       case 'resource':
@@ -677,7 +678,8 @@ export class AdventureView implements View {
       if (map.levels && !this.game.human.explored[o.y*map.w+o.x]) continue;
       const key = `o${o.id}`;
       seen.add(key);
-      const signature = o.type === 'mine' ? `mine-${o.res}` : o.type;
+      const signature = o.type === 'beacon' ? 'beacon-'+o.owner : o.type === 'mine' ? `mine-${o.res}`
+        : o.type==='monster' ? 'monster-'+o.creature : o.type;
       const node = this.ensure(key, signature, o.x, o.y, () => this.makeObject(o));
       node.obj.position.copy(this.tilePos(o.x, o.y));
       if (o.type === 'mine') {
@@ -712,17 +714,69 @@ export class AdventureView implements View {
   }
 
 
+  markLandings(tiles: {x:number; y:number}[], color: number) {
+    const ring = new THREE.RingGeometry(.23, .29, 32).rotateX(-Math.PI / 2);
+    const dense = tiles.length > 12;
+    const material = new THREE.MeshBasicMaterial({ color, transparent:true, opacity:dense ? .58 : .8, depthWrite:false });
+    const marks = new THREE.InstancedMesh(ring, material, tiles.length);
+    const matrix = new THREE.Matrix4();
+    const setSize = (i:number, size:number) => {
+      const {x,y} = tiles[i];
+      marks.setMatrixAt(i,matrix.makeScale(size,1,size).setPosition(this.tilePos(x,y,.14)));
+    };
+    const size = dense ? .48 : 1;
+    tiles.forEach((_,i) => setSize(i,size));
+    this.scene.add(marks);
+    let hovered = -1;
+    const highlight = (i:number) => {
+      if (i === hovered) return;
+      if (hovered >= 0) setSize(hovered,size);
+      if (i >= 0) setSize(i,1.28);
+      hovered = i;
+      marks.instanceMatrix.needsUpdate = true;
+    };
+    const clear = () => {
+      this.scene.remove(marks);
+      marks.dispose();
+      ring.dispose();
+      material.dispose();
+    };
+    return { highlight, clear };
+  }
+
+  async magicCrossing(hero: Hero, start: {x:number; y:number}, flying: boolean) {
+    const node = this.heroNode(hero);
+    const from = this.tilePos(start.x,start.y), to = this.tilePos(hero.x,hero.y);
+    const duration = Math.min(2, .45 + from.distanceTo(to) * .13);
+    node.obj.rotation.y = Math.atan2(to.x-from.x,to.z-from.z);
+    this.follow = node.obj;
+    node.rig?.play('walk');
+    node.walkUntil = this.time + duration;
+    await this.engine.tween(duration, k => {
+      const pos = node.obj.position.lerpVectors(from,to,easeInOut(k));
+      const arc = Math.sin(k*Math.PI);
+      if (flying) pos.y += arc * 3.8;
+      else pos.y = lerp(pos.y, -.09, Math.min(1,arc*2)) + .04*Math.abs(Math.sin(k*24));
+    });
+    this.sync();
+  }
+
   async crossDoor(hero:Hero,x:number,y:number) {
-    const node=this.heroNode(hero);
-    const root=node.obj;
-    const scale=root.scale.clone();
-    const appear=(k:number)=>root.scale.copy(scale).multiplyScalar(k);
     if(hero.owner===0){
-      await this.engine.tween(.22,k=>appear(1-easeInOut(k)));
+      const previous = this.nodes.get('h'+hero.id)?.obj;
+      if (previous) {
+        const before = previous.scale.clone();
+        await this.engine.tween(.22,k=>previous.scale.copy(before).multiplyScalar(1-easeInOut(k)));
+        previous.scale.copy(before);
+      }
       this.focus(x,y,true);
     }
+    const root=this.heroNode(hero).obj;
+    const scale=root.scale.clone();
+    const appear=(k:number)=>root.scale.copy(scale).multiplyScalar(k);
     root.position.copy(this.tilePos(x,y));
     this.sync();
+    if(hero.owner===0)appear(0);
     if(hero.owner===0)await this.engine.tween(.28,k=>appear(easeInOut(k)));
     root.scale.copy(scale);
   }

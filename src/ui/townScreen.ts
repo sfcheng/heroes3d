@@ -4,7 +4,7 @@ import { buildingDef, buildingsFor } from '../data/buildings';
 import { marketPanel } from './market';
 import { CREATURES } from '../data/creatures';
 import { tavernPanel } from './tavern';
-import { spellDesc, SPELLS } from '../data/spells';
+import { SCHOOLS, spellDesc, SPELLS } from '../data/spells';
 import { addToArmy, emptyArmy, heroStat } from '../game/rules';
 import { FACTION_NAMES, type Town } from '../game/types';
 import { heroPortrait } from '../render/portraits';
@@ -481,13 +481,13 @@ export function openTownScreen(app: App, town: Town): Promise<void> {
         const row = h('div', 'guild-row');
         row.append(h('div', 'guild-level', `Level ${l + 1}`));
         if (l < lvl) {
-          for (const id of town.spells[l]) {
+          for (const id of g.guildSpells(town, l + 1)) {
             const s = SPELLS[id];
             row.append(
               h(
                 'div',
                 'spell-card',
-                `${spellIcon(s.id)}<b>${s.name}</b><span>${s.mana} mana</span><small>${spellDesc(s, sp)}</small>`,
+                `${spellIcon(s.id)}<b>${s.name}</b><span>${SCHOOLS[s.school]} · ${s.mana} mana</span><small>${spellDesc(s, sp, hero?.skills)}</small>`,
               ),
             );
           }

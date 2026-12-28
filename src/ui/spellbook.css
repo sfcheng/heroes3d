@@ -1,5 +1,9 @@
 .btn.book-link { display: inline-flex; gap: 6px; align-items: center; justify-content: center; white-space: nowrap; }
 .book-link .spell-art { width: 21px; border-radius: 2px; }
+.portal-towns {display:grid;gap:8px}
+.portal-towns .btn {display:flex;align-items:center;gap:12px;text-align:left}
+.portal-towns .structure-art {width:50px}
+.portal-towns small {margin-left:auto;color:#f0d9a5}
 .hero-spell { display: flex; align-items: center; gap: 8px; }
 
 .book-back { background: radial-gradient(ellipse, #110b075c, #050508dc); }

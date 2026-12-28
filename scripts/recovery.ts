@@ -171,6 +171,7 @@ assert.equal(current.stats.recruited, total);
 const monster = current.state.objects.find((o) => o.type === 'monster')!;
 monster.count = 1;
 monster.creature = 'peasant';
+delete monster.escort; // This fixture represents a single undefended peasant.
 await current.fightMonster(current.state.heroes[0], monster);
 assert.equal(current.stats.battles, 1);
 assert.equal(current.stats.defeated, 1);

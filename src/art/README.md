@@ -1,5 +1,7 @@
 # Realms of Valor art
 
+The elemental skill icons use `elements.webp`, a 2 × 2 atlas made with built-in ImageGen. The level-up and hero screens share the same row order of Fire, Water, Air and Earth.
+
 The underground floor uses `cave-floor.webp`, an original top-down ImageGen scan-style texture of worn slate-grey limestone with calcite seams, grit and accumulated silt. The generator supplied a single square image. It is stored as WebP and loaded for two-level campaigns. The renderer blends the margins and derives relief from the image. The cave shader rotates two exposures and mixes rock, damp sediment, ice and molten basalt in world space. Cliffs, crystal growths and fungi are procedural 3D meshes.
 
 The campaign results use `epilogue.webp`, a two-row panoramic atlas made with ImageGen for this game. The upper half depicts the capital at sunrise after victory. The lower half shows the same realm at dusk after defeat. The two halves share a blue banner bearing a gold sun. The results panel selects the appropriate half with CSS. Text, campaign statistics and controls are live interface elements.
@@ -9,6 +11,14 @@ The four original texture sheets were made with built-in ImageGen and are stored
 The shipyard icon `boat.webp` is an orthographic render of the game's own `sailingShip` model in its moored colors.
 
 ## Generation prompts
+
+**Adventure spells** (`travel.webp`, built-in ImageGen)
+
+A landscape 3:2 game icon sprite sheet of six polished fantasy adventure magic icons. EXACTLY THREE columns by TWO rows of equal square images. Crisp seams at exact thirds horizontally and half vertically, NO frames NO margins NO gutters NO text. Each square a single bold legible centered shape with rich hand painted fantasy lighting, jewel tones against a dark background, big subject in the middle 80%, readable at 60px. Top left: magical tiny wooden sailboat with brilliant glowing blue sails riding a curling wave. Top middle: gold castle with three bright spires emerging from a luminous green portal. Top right: oval violet dimensional portal with swirling purple starlight and dark center. Bottom left: a single feathered white wing soaring through turquoise sky. Bottom middle: single gold leather boot walking on top of luminous deep blue water with concentric ripples. Bottom right: gold compass rose on dark parchment. No people, no text, no borders or separators.
+
+**Elemental magic**
+
+Generate a square 2x2 game icon sprite atlas, no gutters no borders no text. EXACT four equal squares with seams at 50%, each has one very bold distinct centered readable magical elemental glyph rendered as realistic fantasy elemental matter, high contrast on dark near black backgrounds, exquisite game art. Top left brilliant orange red flame with golden core, top right single rich sapphire blue water droplet rising from a turquoise splash, bottom left silvery white twisting air tornado on smoky dark teal sky, bottom right mossy jagged rock mountain peak erupting with emerald green crystals and vines. Fill the individual squares, silhouettes legible at 48 pixels. No frames, no lettering, no characters.
 
 ### Factions and title screen
 

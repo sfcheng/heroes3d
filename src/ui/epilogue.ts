@@ -1,6 +1,7 @@
 import type { Game, NewGameOpts } from '../game/game';
 import { campaignMap, recordVictory } from '../game/records';
-import { FACTION_NAMES } from '../game/types';
+import { FACTION_NAMES, playerColorName } from '../game/types';
+import { HOLD_DAYS } from '../game/beacons';
 import { HEROES } from '../data/heroes';
 import { heroPortrait } from '../render/portraits';
 import { dialog, h } from './dom';
@@ -35,7 +36,9 @@ export async function epilogue(game: Game): Promise<NewGameOpts | null> {
   const faction = game.human.faction;
   const record = recordVictory(s);
   const title = won ? 'Victory' : 'Defeat';
-  const reason = won
+  const reason = s.dominion?.days === HOLD_DAYS
+    ? playerColorName(s.players[s.dominion.owner]) + ' held the beacons for ' + HOLD_DAYS + ' dawns'
+    : won
     ? 'All rivals defeated'
     : game.human.noTownDays >= 7
       ? 'Seven days without a town'

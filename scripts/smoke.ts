@@ -14,6 +14,8 @@ import { aiTurn } from '../src/game/ai';
 import { autoResolve, previewBattle } from '../src/game/combatAI';
 import { Combat, CW, GATE, WALL, unitHp, type CEvent } from '../src/game/combat';
 import { Game } from '../src/game/game';
+import { castTravel, travelTargets } from '../src/game/travelMagic';
+import { SCHOOLS, SPELL_LIST, SPELLS, spellDesc } from '../src/data/spells';
 import { decodeSave, encodeSave } from '../src/game/saves';
 import { MAPS, type Scenario } from '../src/game/mapgen';
 import { flood, tilePassable } from '../src/game/path';
@@ -45,6 +47,85 @@ function printMap(g: Game) {
     rows.push(row);
   }
   console.log(rows.join('\n'));
+}
+
+function checkTravelMagic() {
+  const g = Game.create({scenario: MAPS.find(m => m.id === 'corsair')!, difficulty: 1});
+  const s = g.state, h = g.heroesOf(0)[0], town = g.townsOf(0)[0];
+  const {w, terrain, decor} = s.map;
+  const cast = (id: string, x: number, y: number) => castTravel(g,h,id,x,y);
+  const x = h.x, y = h.y, origin = y*w+x;
+  assert(!cast('fly',x+1,y), 'unlearned flight');
+  town.buildings.push('guild1','guild2','guild3');
+  g.learnSpells(h,town);
+  assert(g.learnSpells(h,town).length === 0, 'guild spells duplicated');
+  const saved = decodeSave(encodeSave(s,h.id));
+  assert(saved && SPELL_LIST.filter(p => p.kind === 'travel').every(p => saved.state.heroes[0].spells.includes(p.id)), 'travel save');
+  h.mana = 100;
+  h.move = 1600;
+  h.sp = 2;
+  s.objects = [];
+  for (let i=1; i<=9; i++) {
+    terrain[origin+i] = i < 4 ? T_WATER : T_SAND;
+    decor[origin+i] = 0;
+    g.human.explored[origin+i] = 1;
+  }
+  assert(!cast('townPortal',x,y) && !cast('dimensionDoor',x+1,y), 'occupied gate or sea landing');
+  assert(!cast('dimensionDoor',x+8,y) && !cast('waterWalk',x+5,y), 'range and shoreline limits');
+  assert(h.mana === 100 && h.move === 1600, 'invalid cast was charged');
+  assert(cast('waterWalk',x+4,y) && !s.boats?.length && h.x === x+4, 'water walk landing');
+  assert(Number(h.move) === 1400 && Number(h.mana) === 92, 'water walking cost');
+  s.boats = [origin+1];
+  assert(cast('summonBoat',x+3,y) && s.boats.length === 1 && s.boats[0] === origin+3, 'summon an existing boat');
+  assert(!travelTargets(g,h,'summonBoat').length, 'already beside boat');
+  terrain[origin+5] = T_MOUNTAIN;
+  assert(!cast('fly',x+5,y) && cast('fly',x+6,y), 'fly over mountain only');
+  g.human.explored[origin+9] = 0;
+  assert(!cast('dimensionDoor',x+9,y), 'unexplored landing');
+  h.skills.airMagic = 1;
+  assert(cast('dimensionDoor',x+7,y), 'teleport');
+  const before = Number(h.move);
+  h.skills.earthMagic = 3;
+  assert(cast('townPortal',x,y) && h.move === before-200, 'expert portal cost');
+  h.x = x+2;
+  const lower = s.towns.find(t => t.y >= w)!;
+  lower.owner = 0;
+  assert(!cast('townPortal',lower.x,lower.y), 'blocked underground gate');
+  g.heroAt(lower.x,lower.y)!.x++;
+  assert(cast('townPortal',lower.x,lower.y) && s.boats.includes(origin+2), 'portal from sea leaves boat');
+  h.mana = 0;
+  assert(!travelTargets(g,h,'fly').length, 'insufficient mana');
+}
+
+function checkElementalMagic() {
+  const g = Game.create({ seed: 7, difficulty: 1 });
+  const hero = g.heroesOf(0)[0];
+  hero.sp = 2;
+  hero.spells = SPELL_LIST.map(s => s.id);
+  const c = new Combat({
+    att: { hero, army: [{ id: 'archer', n: 20 }], owner: 0, name: 'Caster' },
+    def: { hero: null, army: [{ id: 'footman', n: 100 }], owner: 1, name: 'Target' },
+    terrain: 0, town: false,
+  }, g.state.rng);
+  for (const school of Object.keys(SCHOOLS)) {
+    for (const rank of [0, 1, 2, 3]) {
+      hero.skills = { [school]: rank };
+      for (const spell of SPELL_LIST) {
+        if (spell.kind === 'travel') continue;
+        const expected = Math.round(spell.base + spell.perSp * (2 + (spell.school === school ? rank * 2 : 0)));
+        assert(c.spellPower(0, spell) === expected, school + ' scaling ' + spell.id);
+      }
+    }
+  }
+  hero.skills = { fireMagic: 2, waterMagic: 1, earthMagic: 3, airMagic: 1, sorcery: 1 };
+  const saved = decodeSave(encodeSave(g.state, hero.id));
+  assert(saved?.state.heroes[0].skills.earthMagic === 3, 'school rank persisted');
+  const [friend, enemy] = c.units;
+  const damage = c.spellPower(0, SPELLS.fireball, enemy);
+  assert(damage === 98 && spellDesc(SPELLS.fireball, hero.sp, hero.skills).includes('98 damage'), 'fire and sorcery');
+  assert(c.spellPower(0, SPELLS.heal) === 73, 'water healing');
+  c.cast(0, 'stoneskin', friend.x, friend.y);
+  assert(friend.effects.some(e => e.id === 'stoneskin' && e.turns === 7 && e.power === 12), 'earth defense and duration');
 }
 
 async function checkTravelPause() {
@@ -357,7 +438,7 @@ function checkMaps() {
   for (const scenario of MAPS) {
     const g = Game.create({ scenario, difficulty: 1 });
     const { map, objects, towns } = g.state;
-    const seats = scenario.id === 'triad' ? 3 : scenario.id === 'basin' || map.levels ? 4 : 2;
+    const seats = ['triad','caldera'].includes(scenario.id) ? 3 : ['basin','delta'].includes(scenario.id) || map.levels ? 4 : 2;
     assert(towns.length === seats && g.state.players.filter((p) => p.ai).length === seats - 1, scenario.name + ' rivals');
     assert(new Set(g.state.players.map((p) => p.color)).size === seats, 'duplicate player colors');
     assert(new Set(g.state.heroes.map((h) => h.defId)).size === seats, 'duplicate starting hero');
@@ -826,6 +907,8 @@ checkMarketAndTurns();
 await checkSieges();
 await checkReplay();
 const verbose = process.argv.includes('-v');
+checkTravelMagic();
+checkElementalMagic();
 await checkTravelPause();
 await checkMeetings();
 await checkRivals();

@@ -58,7 +58,11 @@ const upgrades = [
   'sp',
   'kn',
 ];
-export const upgradeIcon = (id: string) => tile('upgrade-art', upgrades.indexOf(id), 4, 3);
+const elements = ['fireMagic', 'waterMagic', 'airMagic', 'earthMagic'];
+export const upgradeIcon = (id: string) => {
+  const school = elements.indexOf(id);
+  return school >= 0 ? tile('upgrade-art element-art', school, 2, 2) : tile('upgrade-art', upgrades.indexOf(id), 4, 3);
+};
 export const heroStats = (values: number[]) =>
   (['atk', 'def', 'sp', 'kn'] as const)
     .map(
@@ -68,7 +72,10 @@ export const heroStats = (values: number[]) =>
     .join('');
 const mines: ResId[] = ['wood', 'ore', 'gold', 'mercury', 'sulfur', 'crystal', 'gems'];
 export const mineIcon = (id: ResId) => tile('mine-art', mines.indexOf(id), 4, 2);
-export const spellIcon = (id: string) => tile('spell-art', spells.indexOf(id), 4, 3);
+const travel = ['summonBoat', 'townPortal', 'dimensionDoor', 'fly', 'waterWalk'];
+export const spellIcon = (id: string) => travel.includes(id)
+  ? tile('spell-art travel-art', travel.indexOf(id), 3, 2)
+  : tile('spell-art', spells.indexOf(id), 4, 3);
 export const buildingIcon = (faction: FactionId, id: string): string => {
   if (id.endsWith('Plus')) return buildingIcon(faction,id.slice(0,-4)).replace('structure-art','structure-art elite-site');
   if (faction === 'haven' || faction === 'inferno')

@@ -1,6 +1,7 @@
 import { CREATURES } from '../data/creatures';
 import { scoutArmy } from '../game/rules';
-import { FACTION_NAMES, playerColorName, type Hero, type Player } from '../game/types';
+import { FACTION_NAMES, playerColorName, type Hero, type Player, type Army, type MapObj } from '../game/types';
+import { guardArmy, guardName } from '../game/warbands';
 import { creaturePortrait, heroPortrait } from '../render/portraits';
 import { bindDetails, h, hex, inspectCreature } from './dom';
 import './scouting.css';
@@ -23,10 +24,22 @@ export function scoutingReport(hero: Hero, owner: Player, risk: string | null) {
   header.append(face, identity);
   report.append(header);
 
+  return troops(report,hero.army,risk);
+}
+
+export function scoutWarband(guard:MapObj, risk:string|null) {
+  const report = h('div','scouting');
+  report.style.setProperty('--banner','#b67629');
+  report.append(h('header','',`<img alt="" src="${creaturePortrait(guard.creature!)}">
+    <div><small>Warband</small><strong>${guardName(guard)}</strong><span>Gold or rescued troops</span></div>`));
+  return troops(report,guardArmy(guard),risk);
+}
+
+function troops(report:HTMLElement,army:Army,risk:string|null) {
   const summary = h('div', 'scout-summary', '<span>Enemy army</span>');
   if (risk) summary.append(h('span', '', '⚔ ' + risk + ' threat'));
   report.append(summary);
-  for (const { id, quantity } of scoutArmy(hero.army)) {
+  for (const { id, quantity } of scoutArmy(army)) {
     const creature = CREATURES[id];
     const row = h('button', 'scout-stack',
       `<img alt="" src="${creaturePortrait(id)}">

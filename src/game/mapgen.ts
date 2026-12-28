@@ -4,7 +4,7 @@ import { ARTIFACT_LIST } from '../data/heroes';
 import { voyageMap } from './voyages';
 import { addAdventureSites } from './sites';
 import {
-  D_NONE, D_ROCK, D_STRUCT, D_TREE, T_DIRT, T_GRASS, T_MOUNTAIN, T_ROAD, T_SAND, T_WATER,
+  D_NONE, D_ROCK, D_STRUCT, D_TREE, T_DIRT, T_GRASS, T_MOUNTAIN, T_ROAD, T_SAND, T_WATER, T_SNOW, T_MARSH, T_ASH,
   type GameMap, type MapObj, type ResId, type StatId,
 } from './types';
 
@@ -25,6 +25,9 @@ export const MAPS = [
   { id: 'corsair', name: 'Corsair Reach', size: 128, seed: 1803, levels: 2, underground: [2, 3] },
   { id: 'ember', name: 'Ember Strait', size: 128, seed: 2017, levels: 2, underground: [1, 2] },
   { id: 'sunken', name: 'Sunken Throne', size: 128, seed: 2351, levels: 2, underground: [0, 1] },
+  { id: 'rift', name: 'Winter Rift', size: 64, seed: 3141, beacons: 3 },
+  { id: 'caldera', name: 'Cinderwheel', size: 72, seed: 3981, beacons: 3 },
+  { id: 'delta', name: 'The Five Reeds', size: 80, seed: 4813, beacons: 5 },
 ] as const;
 export type Scenario = typeof MAPS[number];
 
@@ -78,6 +81,10 @@ function attempt(r: Rng, diffMult: number, W: number, H: number, layout: Scenari
   const inb = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H;
 
   const cx = W / 2, cy = H / 2;
+  const beacons: { x: number; y: number }[] = [];
+  const rift = (y: number) => cx + 4 * Math.sin((y - cy) / 6);
+  const delta = (x: number, y: number) =>
+    Math.min(Math.abs(x - cx - 5 * Math.sin((y-cy)/7)), Math.abs(y - cy + 5 * Math.sin((x-cx)/7)));
   const riverX = (y: number) => cx + 2.8 * Math.sin((y - cy) / 4.5);
   const ridgeY = (x: number) => cy + 2 * Math.sin((x - cx) / 5);
   // ---- elevation ----
@@ -88,7 +95,19 @@ function attempt(r: Rng, diffMult: number, W: number, H: number, layout: Scenari
       const u = x / (W - 1), v = y / (H - 1);
       let e = 0.55 * n1(u, v) + 0.3 * n2(u, v) + 0.15 * n3(u, v);
       if (layout !== 'isle') e = 0.5 + (e - 0.5) * 0.72;
-      if (layout === 'river') {
+      if (layout === 'rift') {
+        const bank = Math.abs(x-rift(y));
+        if (bank < 3.8 + n3(u,v)*2) e = .76 + .14*n2(u,v);
+        if (Math.abs(bank-14) < 2.6 && Math.abs(y-cy) > 9) e = .25;
+      } else if (layout === 'caldera') {
+        const radius = Math.hypot(x-cx,y-cy) + 4*(n2(u,v)-.5);
+        if (radius < 8) e = .23;
+        else if (radius < 13 || (radius > 23 && radius < 26 && nf(u,v) > .35)) e = .77 + n3(u,v)*.14;
+      } else if (layout === 'delta') {
+        const channel = delta(x,y);
+        if (channel < 2.5 + 2*n2(u,v)) e = .23;
+        else if (channel > 9 && nf(u,v) < .29) e = .75 + n2(u,v)*.13;
+      } else if (layout === 'river') {
         const bank = Math.abs(x - riverX(y));
         if (bank < 2.1) e = 0.24;
         else if (bank < 3.1) e = 0.37;
@@ -122,7 +141,20 @@ function attempt(r: Rng, diffMult: number, W: number, H: number, layout: Scenari
 
   let towns = [{ x: 8, y: H - 8 }, { x: W - 9, y: 8 }];
   let pois = [{ x: 9, y: 9 }, { x: W - 10, y: H - 10 }];
-  if (layout === 'triad') {
+  const pt = (x:number, y:number) => ({x,y});
+  if (layout === 'rift') {
+    towns = [pt(9,32),pt(54,32)];
+    pois = [pt(10,10),pt(53,53)];
+    for (const y of [12,32,52]) beacons.push(pt(Math.round(rift(y)),y));
+  } else if (layout === 'caldera') {
+    towns = [pt(11,51),pt(36,8),pt(61,51)];
+    beacons.push(pt(20,26),pt(52,26),pt(36,55));
+    pois = [pt(10,13),pt(61,13),pt(36,64)];
+  } else if (layout === 'delta') {
+    towns = [pt(11,68),pt(68,11),pt(11,11),pt(68,68)];
+    beacons.push(pt(40,16),pt(40,40),pt(40,64),pt(16,40),pt(64,40));
+    pois = [pt(25,25),pt(55,25),pt(55,55),pt(25,55)];
+  } else if (layout === 'triad') {
     towns = [{ x: 11, y: H - 14 }, { x: cx, y: 9 }, { x: W - 12, y: H - 14 }];
     pois = [{ x: cx, y: H - 10 }, { x: 10, y: 18 }, { x: W - 11, y: 18 }];
   } else if (layout === 'basin') {
@@ -154,6 +186,7 @@ function attempt(r: Rng, diffMult: number, W: number, H: number, layout: Scenari
   };
   for (const t of towns) flatten(t.x, t.y - 1, 4.5);
   for (const p of pois) flatten(p.x, p.y, 3);
+  for (const p of beacons) flatten(p.x,p.y,4);
 
   // ---- terrain and decoration ----
   const terrain = new Array<number>(N).fill(T_GRASS);
@@ -167,6 +200,9 @@ function attempt(r: Rng, diffMult: number, W: number, H: number, layout: Scenari
       else {
         terrain[i] = layout === 'desert' ? (nd(u, v) > 0.39 ? T_SAND : T_DIRT)
           : e < WATER + 0.035 ? T_SAND : nd(u, v) > 0.63 ? T_DIRT : T_GRASS;
+        if (layout === 'rift' && y < 38 + 16*(nd(u,v)-.5)) terrain[i] = T_SNOW;
+        if (layout === 'caldera' && Math.hypot(x-cx,y-cy) < 20 + 10*nd(u,v)) terrain[i] = T_ASH;
+        if (layout === 'delta' && delta(x,y) < 9 + 10*nd(u,v)) terrain[i] = T_MARSH;
         if (!clear[i]) {
           const forest = nf(u, v) > (layout === 'desert' ? 0.84 : 0.6) && rnd(r) < 0.85;
           if (forest || rnd(r) < 0.03) decor[i] = D_TREE;
@@ -209,7 +245,7 @@ function attempt(r: Rng, diffMult: number, W: number, H: number, layout: Scenari
         const v = I(vx, vy);
         if (decor[v] === D_STRUCT) continue;
         let c = 1 + jit[v];
-        if (terrain[v] === T_ROAD) c = 0.3;
+        if (terrain[v] === T_ROAD) c = beacons.length ? .92 : .3;
         else if (terrain[v] === T_WATER) c += 8;
         else if (terrain[v] === T_MOUNTAIN) c += 10;
         else if (decor[v]) c += 1.5;
@@ -252,7 +288,26 @@ function attempt(r: Rng, diffMult: number, W: number, H: number, layout: Scenari
   };
   const [home, rival] = towns;
   const roads: number[][] = [];
-  if (layout === 'triad') {
+  // Roads meet just south of the towers so a captured site never blocks a pass.
+  const junctions = beacons.map(p => pt(p.x,p.y+1));
+  if (layout === 'rift') {
+    for (const p of junctions) roads.push(route(home, pt(20,p.y), p, pt(44,p.y), rival));
+    route(pois[0], junctions[0]);
+    route(pois[1], junctions[2]);
+  } else if (layout === 'caldera') {
+    towns.forEach((t,i) => {
+      roads.push(route(t,junctions[i],towns[(i+1)%3]));
+      route(junctions[i],pois[i]);
+    });
+    // The ash road inside the outer ring lets a defender change fronts.
+    route(junctions[0],pt(36,19),junctions[1],pt(51,44),junctions[2],pt(21,44),junctions[0]);
+  } else if (layout === 'delta') {
+    const ring = [towns[2],rival,towns[3],home];
+    [0,4,2,3].forEach((j,i) => {
+      roads.push(route(ring[i],junctions[j],ring[(i+1)%4]));
+      route(ring[i],pois[i],junctions[1]);
+    });
+  } else if (layout === 'triad') {
     for (const town of towns) roads.push(route(town, { x: cx, y: cy }));
     for (const p of pois) route({ x: cx, y: cy }, p);
   } else if (layout === 'basin') {
@@ -390,11 +445,24 @@ function attempt(r: Rng, diffMult: number, W: number, H: number, layout: Scenari
   const at = (p: { x: number; y: number } | null, o: Partial<ObjSeed>): ObjSeed | null =>
     p ? ({ ...o, x: p.x, y: p.y } as ObjSeed) : null;
 
+  for (const [beacon,p] of beacons.entries()) {
+    if (!base.seen[I(p.x,p.y)] || !put({ ...p, type:'beacon', beacon, owner:-1 })) return null;
+    const budget = beacon === 1 && layout !== 'caldera' ? 4100 : 2450;
+    put(monster(p.x,p.y+1,budget*diffMult),false);
+  }
   // Starting area of each town: basic mines and a few free pickups.
   for (const t of towns) {
     const near = () => spot((x, y) => dist(x, y, t) >= 3 && dist(x, y, t) <= 8);
-    add(at(near(), { type: 'mine', res: 'wood', owner: -1 }));
-    add(at(near(), { type: 'mine', res: 'ore', owner: -1 }));
+    // Dominion openings guarantee both basic mines in the clear town basin.
+    for (const res of ['wood','ore'] as const) {
+      if (!beacons.length) add(at(near(), { type:'mine', res, owner:-1 }));
+      else {
+        const candidates = [];
+        for (let x=t.x-4;x<=t.x+4;x++) for(let y=t.y-4;y<=t.y+4;y++)
+          if (dist(x,y,t)<=4.4 && clear[I(x,y)] && free(x,y)) candidates.push({x,y});
+        if (!shuffle(r,candidates).some(p => put({...p,type:'mine',res,owner:-1}))) return null;
+      }
+    }
     add(at(near(), pile('wood')));
     add(at(near(), pile('ore')));
     add(at(near(), pile('gold')));
@@ -405,7 +473,15 @@ function attempt(r: Rng, diffMult: number, W: number, H: number, layout: Scenari
   const arts = shuffle(r, ARTIFACT_LIST.map((a) => a.id));
   for (const p of pois) {
     const nearPoi = () => spot((x, y) => dist(x, y, p) <= 4.5);
-    add(at(nearPoi(), { type: 'mine', res: 'gold', owner: -1 }), rndInt(r, 5000, 7000) * diffMult);
+    if (!beacons.length) add(at(nearPoi(), { type: 'mine', res: 'gold', owner: -1 }), rndInt(r, 5000, 7000) * diffMult);
+    else {
+      const candidates = [];
+      for (let x=p.x-4;x<=p.x+4;x++) for(let y=p.y-4;y<=p.y+4;y++)
+        if (dist(x,y,p)<=4.5 && free(x,y)) candidates.push({x,y});
+      const chosen = shuffle(r,candidates).find(q => put({...q,type:'mine',res:'gold',owner:-1}));
+      if (!chosen) return null;
+      guard(chosen.x,chosen.y,rndInt(r,5000,7000)*diffMult);
+    }
     add(at(nearPoi(), { type: 'artifact', artifact: arts.pop()! }), rndInt(r, 3500, 5000) * diffMult);
     add(at(nearPoi(), { type: 'chest', amount: 2000 }));
   }
@@ -413,8 +489,15 @@ function attempt(r: Rng, diffMult: number, W: number, H: number, layout: Scenari
   const wild = (minD = 7) => spot((x, y) => dmin(x, y) >= minD);
   const rare: ResId[] = ['crystal', 'gems', 'mercury', 'sulfur'];
   for (const res of towns.length > 2 ? rare.concat(rare) : rare) {
-    const p = wild(9);
-    add(at(p, { type: 'mine', res, owner: -1 }), p ? Math.max(1200 * diffMult, budgetAt(p.x, p.y)) : 0);
+    for (let tries=0;tries<(beacons.length?20:1);tries++) {
+      const p = wild(9);
+      if (!p) continue;
+      const budget = Math.max(1200 * diffMult, budgetAt(p.x, p.y));
+      if (put({...p,type:'mine',res,owner:-1})) {
+        guard(p.x,p.y,budget);
+        break;
+      }
+    }
   }
   const resTypes: ResId[] = ['gold', 'gold', 'gold', 'wood', 'wood', 'ore', 'ore', 'mercury', 'sulfur', 'crystal', 'gems'];
   for (let k = 0; k < 14 * towns.length; k++) {
@@ -439,7 +522,7 @@ function attempt(r: Rng, diffMult: number, W: number, H: number, layout: Scenari
   const roadGuard = (road: number[], f: number, budget: number) => {
     const i = road[Math.floor(road.length * f)];
     const x = i % W, y = (i / W) | 0;
-    if (!taken[i] && dmin(x, y) >= 8) put(monster(x, y, budget * diffMult), false);
+    if (!taken[i] && dmin(x, y) >= 8 && beacons.every(p => dist(x,y,p)>4)) put(monster(x, y, budget * diffMult), false);
   };
   for (const road of roads) {
     roadGuard(road, 0.33, 1800);

@@ -1,6 +1,18 @@
 # Realms of Valor
 
-A single-player fantasy strategy game for desktop browsers. Choose a starting hero from five factions, build towns, explore thirteen maps and fight up to three computer rivals. The larger maps add ships, islands and underground passages.
+A single-player fantasy strategy game for desktop browsers. Choose a starting hero from five factions, build towns, explore sixteen maps and fight up to three computer rivals. The larger maps add ships, islands and underground passages.
+
+## Dominion
+
+Choose **New Game → Dominion** for three scenarios with a second path to victory. Hold a majority of beacons for five consecutive dawns or defeat all rivals. Losing the majority immediately breaks the streak. Each captured beacon pays 350 gold per day. Click a gem to focus the camera on that site.
+
+| Map | Players | Strategy |
+| --- | --- | --- |
+| Winter Rift | 2 | Contest two of three passes. The central crossing is heavily guarded. |
+| Cinderwheel | 3 | Use the ash road around the crater to contest two rival fronts. |
+| The Five Reeds | 4 | Secure three of five beacons. Take the central crossroads or follow the outer marsh roads. |
+
+In new games of either mode, warbands with mixed troops guard selected artifacts, gold mines and beacons. Right-click the guard to scout its army. A defeated warband awards either 1,000 gold or rescued troops from the victor’s faction. Surviving guards keep their losses between fights.
 
 ### Extra-large campaigns
 
@@ -47,6 +59,33 @@ Heroes can leave during deployment or on a friendly turn. **Flee** abandons the 
 Outmatched computer heroes can flee in quick or live battles. They can offer gold to surrender between actions on the live battlefield. Accept to win the battle and collect their payment. Refuse to resume the fight.
 
 The Settings panel controls graphics, battle speed, rival movement, first-day tips, master volume and town music. Try Performance on devices that struggle with detailed shadows.
+
+## Elemental magic
+
+After learning a spell, a hero can be offered its school at level-up. Basic, Advanced and Expert add 2, 4 and 6 Spellpower respectively to that school's spells. The bonus increases damage, healing and enchantment duration. Stoneskin also grants more Defense. Sorcery applies to damage after the school bonus, and enemy magic resistance reduces the final hit.
+
+| School | Spells |
+| --- | --- |
+| Fire | Divine Strength, Fireball |
+| Water | Slow, Cure, Resurrection |
+| Air | Magic Arrow, Haste, Lightning Bolt |
+| Earth | Stoneskin, Weakness, Implosion |
+
+Open the spellbook with **B** to see learned spells and effective values. Hold the right mouse button on a skill at level-up to compare ranks.
+
+## Adventure spells
+
+Visit a Mage Guild to learn travel magic alongside its regular spell selection. Press **B** on the adventure map, choose a learned spell, then click a marked destination. Town Portal offers a list of free friendly gates. Cancel with **Esc** before picking a destination to spend nothing.
+
+| Guild | Spell | Mana | Effect |
+| --- | --- | ---: | --- |
+| I | Summon Boat | 5 | On sailing maps, call the nearest discovered empty boat in range to open water next to you. Build the boat at a harbor first. |
+| II | Water Walk | 8 | Cross open water from shore to shore for half a movement point per tile. |
+| III | Fly | 12 | Cross obstacles to explored land for one movement point per tile. |
+| III | Dimension Door | 15 | Teleport within the current layer for three movement points, independently of map portals. |
+| III | Town Portal | 15 | Return to a free friendly gate on either layer for five movement points, reduced by one per Earth rank. |
+
+Air Magic extends Fly and Dimension Door. Water Magic extends Water Walk and Summon Boat. Flight and walking are single crossings with a clear landing. Teleporting off a ship leaves it moored.
 
 ## Capitols
 

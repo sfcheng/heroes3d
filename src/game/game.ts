@@ -2,8 +2,10 @@ import { pick, rnd, rndInt, shuffle, type Rng } from '../core/util';
 import { buildingDef, buildingsFor, downgradeCapitol, fortificationLevel, HERO_COST, HERO_LIMIT, marketRate } from '../data/buildings';
 import { CREATURES, promotionCost } from '../data/creatures';
 import { ARTIFACTS, CLASS_WEIGHTS, HERO_DEFS, HEROES, MAX_SKILLS, SKILL_LIST } from '../data/heroes';
-import { SPELL_LIST, SPELLS } from '../data/spells';
+import { SCHOOLS, SPELL_LIST, SPELLS, TRAVEL_SPELLS } from '../data/spells';
 import { aiTurn } from './ai';
+import { guardArmy, guardName, musterWarbands, spoils } from './warbands';
+import { beaconName, TRIBUTE, updateDominion } from './beacons';
 import type { BattleResult, BattleSetup } from './combat';
 import { autoResolve } from './combatAI';
 import { generateMap, type Scenario } from './mapgen';
@@ -11,7 +13,7 @@ import { berth, DOOR_COST, landingAllowed, findPath, stepCost, tilePassable, typ
 import { habitatGrowth } from './sites';
 import { levelAt, T_CAVERN, T_WATER } from './types';
 import {
-  addToArmy, armyCount, BOAT_COST, canAfford, copyArmy, earnedXp, emptyArmy, heroStat, maxAffordable, maxMana, maxMove, pay, splitStack, weekOf, xpForLevel,
+  addToArmy, armyCount, BOAT_COST, canAfford, copyArmy, earnedXp, emptyArmy, heroStat, maxAffordable, maxMana, maxMove, pay, weekOf, xpForLevel,
 } from './rules';
 import {
   FACTIONS, FACTION_NAMES, PLAYER_COLORS, playerColorName, RES_IDS, RES_NAMES, STAT_NAMES,
@@ -34,6 +36,7 @@ export interface GameHooks {
   /** Play out a battle in which the human takes part. */
   battle?(setup: BattleSetup): Promise<BattleResult>;
   chest?(hero: Hero, gold: number, xp: number): Promise<'gold' | 'xp'>;
+  spoils?(reward: ReturnType<typeof spoils>): Promise<'gold' | 'rescue'>;
   artifactFound?(hero: Hero, id: string): Promise<void>;
   confirmBoat?(hero: Hero): Promise<boolean>;
   levelUp?(hero: Hero, lu: LevelUp): Promise<string>;
@@ -146,6 +149,7 @@ export class Game {
       usedHeroes: [],
     };
     for (const ob of gen.objects) s.objects.push({ ...ob, id: s.nextId++ });
+    musterWarbands(s);
     const g = new Game(s);
     s.players.forEach((p, i) => {
       const pos = gen.towns[i];
@@ -168,6 +172,7 @@ export class Game {
       const def = (i === 0 && defs.find((d) => d.id === o.heroId)) || (i === 0 ? defs[0] : pick(rng, defs));
       g.spawnHero(def.id, p.id, pos.x, pos.y);
       g.reveal(p.id, pos.x, pos.y - 1, VISION + 2);
+      for (const o of s.objects) if (o.type === 'beacon') g.reveal(p.id, o.x, o.y, 2);
     });
     return g;
   }
@@ -257,7 +262,7 @@ export class Game {
     const lvl = (l: number, n: number) =>
       shuffle(
         r,
-        SPELL_LIST.filter((s) => s.level === l).map((s) => s.id),
+        SPELL_LIST.filter((s) => s.kind !== 'travel' && s.level === l).map((s) => s.id),
       ).slice(0, n);
     return [lvl(1, 3), lvl(2, 2), lvl(3, 2)];
   }
@@ -377,6 +382,25 @@ export class Game {
   path(hero: Hero, tx: number, ty: number): PathStep[] | null {
     if (hero.stationedAt !== undefined) return null;
     return findPath(this.state, hero, tx, ty);
+  }
+
+  /** Plan one leg towards a beacon, stopping at the first encounter. The relaxed
+   * search only selects a waypoint. Every playable step uses the ordinary rules. */
+  adventurePath(hero: Hero, x: number, y: number) {
+    const direct = this.path(hero,x,y);
+    if (direct || hero.stationedAt !== undefined) return direct;
+    const site = this.objAt(x,y);
+    if (!(site?.type === 'beacon' || (site?.type === 'monster' && site.escort))) return null;
+    const s = this.state;
+    const objects = s.objects.filter(o => !['monster','chest','resource','artifact'].includes(o.type));
+    const way = findPath({...s,objects},hero,x,y);
+    if (!way) return null;
+    for (const step of way) {
+      const on = this.objAt(step.x,step.y);
+      if (on && on.type !== 'door') return this.path(hero,on.x,on.y);
+      if (this.monsterNear(step.x,step.y)) return this.path(hero,step.x,step.y);
+    }
+    return null;
   }
 
   /** Explicit visits work even before the far end has been discovered. */
@@ -583,6 +607,13 @@ export class Game {
         if (this.isHuman(hero.owner)) await this.hooks.artifactFound?.(hero, a.id);
         break;
       }
+      case 'beacon':
+        if (obj.owner !== p.id) {
+          obj.owner = p.id;
+          updateDominion(s);
+          this.hooks.toast?.(playerColorName(p) + ' claimed ' + beaconName(obj), obj.x, obj.y);
+        }
+        break;
       case 'mine':
         if (obj.owner !== hero.owner) {
           if (this.isHuman(hero.owner)) this.stats.mines++;
@@ -678,16 +709,34 @@ export class Game {
 
   /** Returns true when the hero wins. */
   async fightMonster(hero: Hero, m: MapObj): Promise<boolean> {
-    const c = CREATURES[m.creature!];
-    const army = splitStack(c.id, m.count!);
+    if (!this.alive(hero) || !this.state.objects.includes(m) || m.type!=='monster') return false;
+    const army = guardArmy(m);
     const res = await this.battle({
       att: { hero, army: hero.army, owner: hero.owner, name: hero.name },
-      def: { hero: null, army, owner: -1, name: c.plural },
+      def: { hero: null, army, owner: -1, name: guardName(m) },
       terrain: this.state.map.terrain[m.y * this.state.map.w + m.x],
       town: false,
     });
-    if (res.winner === 0) this.removeObj(m);
-    else m.count = Math.max(1, armyCount(army));
+    if (res.winner === 0) {
+      this.removeObj(m);
+      if (m.escort && this.alive(hero)) {
+        const reward = spoils(hero);
+        const p = this.state.players[hero.owner];
+        const choice = !p.ai && this.hooks.spoils ? await this.hooks.spoils(reward)
+          : reward.room && p.res.gold >= 2000 ? 'rescue' : 'gold';
+        if (choice === 'rescue' && addToArmy(hero.army,reward.id,reward.n))
+          this.say(hero,'+'+reward.n+' '+CREATURES[reward.id].plural);
+        else {
+          p.res.gold += reward.gold;
+          this.say(hero,'+'+reward.gold+' Gold');
+        }
+      }
+    } else if (m.escort) {
+      const [lead,...rest] = army.filter(t=>t!==null);
+      m.creature=lead.id;
+      m.count=lead.n;
+      m.escort=rest;
+    } else m.count = Math.max(1, armyCount(army));
     await this.checkEnd();
     return res.winner === 0;
   }
@@ -757,10 +806,17 @@ export class Game {
     else this.mergeGarrison(town, hero);
   }
 
+  guildSpells(town: Town, level: number) {
+    // Keep existing guild rolls intact, including towns in older saves.
+    const travel = TRAVEL_SPELLS.filter(s => s.level === level &&
+      (s.id !== 'summonBoat' || this.state.map.levels)).map(s => s.id);
+    return [...new Set([...town.spells[level - 1], ...travel])];
+  }
+
   learnSpells(hero: Hero, town: Town): string[] {
     const learned: string[] = [];
     for (let l = 0; l < this.guildLevel(town); l++) {
-      for (const id of town.spells[l]) {
+      for (const id of this.guildSpells(town, l + 1)) {
         if (!hero.spells.includes(id)) {
           hero.spells.push(id);
           learned.push(SPELLS[id].name);
@@ -807,6 +863,8 @@ export class Game {
     const known = Object.keys(hero.skills);
     const pool = SKILL_LIST.filter((s) => {
       const lvl = hero.skills[s.id] ?? 0;
+      // Only offer a specialization the hero can already use.
+      if (s.id in SCHOOLS && !hero.spells.some(id => SPELLS[id].school === s.id)) return false;
       return lvl > 0 ? lvl < 3 : known.length < MAX_SKILLS;
     }).map((s) => s.id);
     return shuffle(this.state.rng, pool).slice(0, 2);
@@ -1120,6 +1178,7 @@ export class Game {
         inc[o.res!] += o.res === 'gold' ? 1000 : o.res === 'wood' || o.res === 'ore' ? 2 : 1;
     }
     for (const k of RES_IDS) inc[k] = Math.round(inc[k] * (k === 'gold' ? p.incomeMult : 1));
+    inc.gold += TRIBUTE * this.state.objects.filter(o => o.type === 'beacon' && o.owner === p.id).length;
     return inc;
   }
 
@@ -1184,10 +1243,17 @@ export class Game {
       if (newWeek) this.grow(t);
     }
     if (newWeek) {
-      for (const o of s.objects) if (o.type === 'monster') o.count = Math.ceil(o.count! * 1.1);
+      for (const o of s.objects) if (o.type === 'monster') {
+        o.count = Math.ceil(o.count! * 1.1);
+        for (const unit of o.escort ?? []) unit.n = Math.ceil(unit.n*1.1);
+      }
       for (const o of s.objects) if (o.type === 'habitat') o.count! += habitatGrowth(o.creature!);
     }
     await this.checkEnd();
+    if (s.winner === null && s.dominion) {
+      updateDominion(s, true);
+      if (s.winner !== null) this.hooks.gameOver?.(s.winner);
+    }
   }
 
   async checkEnd() {
@@ -1200,6 +1266,8 @@ export class Game {
         heroes = this.heroesOf(p.id).length;
       if (towns === 0 && (heroes === 0 || p.noTownDays >= 7)) {
         p.alive = false;
+        for (const o of s.objects) if (o.type === 'beacon' && o.owner === p.id) o.owner = -1;
+        updateDominion(s);
         defeated.push(p);
         s.heroes = s.heroes.filter((h) => h.owner !== p.id);
       }

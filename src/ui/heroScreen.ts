@@ -1,9 +1,12 @@
 import type { App } from '../app';
 import { artifactButton } from './artifacts';
-import { spellDesc, SPELLS } from '../data/spells';
+import { SCHOOLS, spellDesc, SPELLS } from '../data/spells';
 import { heroLuck, heroMorale, heroStat, maxMana, maxMove, xpForLevel } from '../game/rules';
 import { STAT_NAMES, type Hero } from '../game/types';
-import { heroPortrait } from '../render/portraits';
+import { creaturePortrait, heroPortrait } from '../render/portraits';
+import { CREATURES } from '../data/creatures';
+import type { spoils } from '../game/warbands';
+import { bindDetails, inspectCreature } from './dom';
 import treasure from '../art/treasure.webp';
 import { sfx } from './audio';
 import { armyRow, dialog, h, movement, openModal } from './dom';
@@ -40,7 +43,7 @@ export function openHeroScreen(app: App, hero: Hero): Promise<void> {
       const sp = heroStat(hero, 'sp');
       const spells = hero.spells
         .map((id) => SPELLS[id])
-        .map((s) => `<li class="hero-spell">${spellIcon(s.id)}<div><b>${s.name}</b> <em>${s.mana} mana</em><small>${spellDesc(s, sp)}</small></div></li>`).join('');
+        .map((s) => `<li class="hero-spell">${spellIcon(s.id)}<div><b>${s.name}</b> <em>${SCHOOLS[s.school]} · ${s.mana} mana</em><small>${spellDesc(s, sp, hero.skills)}</small></div></li>`).join('');
       box.innerHTML = `
         <div class="modal-title">${hero.name}</div>
         <div class="hero-top">
@@ -106,21 +109,36 @@ export function openHeroScreen(app: App, hero: Hero): Promise<void> {
 }
 
 
-export function chestDialog(hero: Hero, gold: number, xp: number): Promise<'gold' | 'xp'> {
+function rewardChoice<T extends string>(title:string, gold:number, alternative:T, art:string, amount:number,
+  label:string, unit?:string, available=true) {
   sfx('treasure');
-  const body = h('div', 'treasure-reward');
-  const image = h('img');
-  image.src = treasure;
-  image.alt = '';
-  const story = h('p');
-  story.textContent = `${hero.name} opens the chest. Keep the gold or share it with the peasants to gain experience?`;
-  body.append(image, story);
-  return dialog<'gold' | 'xp'>({
-    title: 'Treasure chest',
-    body,
-    buttons: [
-      { label: `Take ${gold} gold`, value: 'gold', primary: true },
-      { label: `Gain ${xp} experience`, value: 'xp' },
-    ],
+  const body = h('div','prize-pair');
+  const coin = h('button','prize',`<img alt="" src="${treasure}"><strong>+${gold}</strong>Gold`);
+  const other = h('button','prize',`${art}<strong>+${amount}</strong>${label}`);
+  other.disabled = !available;
+  body.append(coin,other);
+  if (unit) {
+    const info = h('button','prize-info','i');
+    info.setAttribute('aria-label','Inspect '+label);
+    const inspect = () => void inspectCreature(unit);
+    bindDetails(other,inspect);
+    info.onclick=inspect;
+    body.append(info);
+    if (!available) other.append(h('small','err','Army full'));
+  }
+  return dialog<'gold'|T>({
+    title, body, buttons:[], onOpen:finish=>{
+      coin.onclick=()=>finish('gold');
+      other.onclick=()=>finish(alternative);
+      coin.focus();
+    },
   });
+}
+
+export function chestDialog(hero: Hero, gold: number, xp: number) {
+  return rewardChoice('Treasure · '+hero.name,gold,'xp',upgradeIcon('wisdom'),xp,'Experience');
+}
+
+export function spoilsDialog({id,n,gold,room}:ReturnType<typeof spoils>) {
+  return rewardChoice('Warband defeated',gold,'rescue',`<img alt="" src="${creaturePortrait(id)}">`,n,CREATURES[id].plural,id,room);
 }

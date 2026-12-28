@@ -1,6 +1,6 @@
 import { MinHeap, rnd, type Rng } from '../core/util';
 import { CREATURES, SERAPH_HEAL_HP, type CreatureDef } from '../data/creatures';
-import { EFFECT_NAMES, SPELLS, spellValue, type SpellDef } from '../data/spells';
+import { EFFECT_NAMES, SPELLS, spellValue, stoneDefense, type SpellDef } from '../data/spells';
 import { emptyArmy, heroLuck, heroMorale, heroStat } from './rules';
 import type { Army, Hero } from './types';
 
@@ -408,15 +408,11 @@ export class Combat {
 
   spellPower(side: number, s: SpellDef, t?: CUnit) {
     const h = this.heroes[side]!;
-    let v = spellValue(s, heroStat(h, 'sp'));
-    if (s.kind === 'damage' || s.kind === 'area') {
-      v *= 1 + 0.15 * (h.skills.sorcery ?? 0);
-      if (t && t.def.abilities.includes('magicResist')) v *= 0.5;
-    }
-    return Math.round(v);
+    return spellValue(s, heroStat(h, 'sp'), h.skills, t?.def.abilities.includes('magicResist'));
   }
 
   validTarget(side: number, s: SpellDef, x: number, y: number): boolean {
+    if (s.kind === 'travel') return false;
     if (x < 0 || y < 0 || x >= CW || y >= CH) return false;
     if (s.kind === 'area') return true;
     const u = this.unitAt(x, y);
@@ -780,7 +776,7 @@ export class Combat {
       const t = target!;
       const sp = heroStat(h, 'sp');
       t.effects = t.effects.filter((e) => e.id !== s.effect && e.id !== OPPOSITE[s.effect!]);
-      t.effects.push({ id: s.effect, turns: Math.round(s.base + s.perSp * sp), power: s.effect === 'stoneskin' ? 4 + sp : 1 });
+      t.effects.push({ id: s.effect, turns: this.spellPower(side, s), power: s.effect === 'stoneskin' ? stoneDefense(s, sp, h.skills) : 1 });
       ev.push({ t: 'buff', uid: t.uid, effect: s.effect, on: true });
       ev.push({ t: 'log', text: `${unitName(t)} are affected by ${EFFECT_NAMES[s.effect]}.` });
     }

@@ -6,11 +6,14 @@ import './guide.css';
 
 const pages = {
   Adventure: [
+    [spellIcon('fly'), 'Adventure spells', 'Learn spells at a Mage Guild. Open the map spellbook, choose a spell and select a marked landing or town. Esc cancels.', 'B'],
     [
       upgradeIcon('leadership'),
       'Win the realm',
       'Eliminate every rival. Capture a town within seven days if you lose your last one.',
     ],
+    [upgradeIcon('kn'), 'Dominion', 'Hold a majority of beacons for five dawns. Click a gem to view its beacon. Each pays 350 gold daily.'],
+    [upgradeIcon('offense'), 'Warbands', 'Scout mixed guards at beacons, gold mines and artifacts. Win to claim gold or rescue troops.'],
     [
       upgradeIcon('logistics'),
       'Plan a route',

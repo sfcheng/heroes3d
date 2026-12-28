@@ -94,6 +94,7 @@ export interface Player {
 }
 
 export type ObjType =
+  | 'beacon'
   | 'resource'
   | 'chest'
   | 'mine'
@@ -108,6 +109,9 @@ export type ObjType =
   | 'windmill';
 
 export interface MapObj {
+  /** A neutral warband's remaining companions. Empty when only the leader survives. */
+  escort?: Stack[];
+  beacon?: number;
   id: number;
   type: ObjType;
   x: number;
@@ -184,6 +188,7 @@ export interface EnemyTrail {
 }
 
 export interface GameState {
+  dominion?: { owner: number; days: number };
   version: number;
   seed: number;
   difficulty: number;

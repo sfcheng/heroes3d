@@ -2,7 +2,8 @@ import type { App } from '../app';
 import { tips } from '../core/preferences';
 import { showControls } from './guide';
 import { FACTION_NAMES, levelAt, playerColorName, terrainInk, T_CAVERN, T_STAIRS, T_PORT, type EnemyTrail } from '../game/types';
-import { scoutingReport } from './scouting';
+import { scoutingReport, scoutWarband } from './scouting';
+import { guardName, monsterPower } from '../game/warbands';
 import { mapAction } from './adventureCursors';
 import { doorLabel, habitats, habitatGrowth } from '../game/sites';
 import { DOOR_COST } from '../game/path';
@@ -15,8 +16,9 @@ import {
 } from '../game/types';
 import { creaturePortrait, heroPortrait } from '../render/portraits';
 import { mineIcon, spellIcon, townIcon, upgradeIcon } from './illustrations';
-import { openSpellbook } from './spellbook';
 import { kingdom } from './kingdom';
+import { beaconName, dominion, HOLD_DAYS, TRIBUTE } from '../game/beacons';
+import { paintBeacon } from './mapPreview';
 import { armyRow, bindDetails, costHtml, dialog, h, hex, movement, resIcon, uiRoot } from './dom';
 
 const MINE_NAMES: Record<string, string> = {
@@ -73,7 +75,12 @@ function describeTile(app: App, x: number, y: number): string | HTMLElement | nu
       <div><b>${habitats[o.creature!]}</b><br>${o.count} ${CREATURES[o.creature!].plural} · +${habitatGrowth(o.creature!)}/week
       <br>${costHtml(CREATURES[o.creature!].cost)} each</div></div>`;
     case 'door': return null;
+    case 'beacon': {
+      const owner = o.owner! < 0 ? 'Neutral' : playerColorName(s.players[o.owner!]);
+      return '<b>◆ ' + beaconName(o) + '</b> · ' + owner + '<br>' + resIcon('gold') + '+' + TRIBUTE + ' / day';
+    }
     case 'monster': {
+      if (o.escort) return scoutWarband(o,sel ? threat(monsterPower(o)/Math.max(1,heroPower(sel))) : null);
       const c = CREATURES[o.creature!];
       const ratio = sel ? (c.power * o.count!) / Math.max(1, heroPower(sel)) : 1;
       return `<b>${quantityWord(o.count!)} ${c.plural}</b><br>Threat: ${threat(ratio)}`;
@@ -114,6 +121,7 @@ export class Hud {
   private dateEl: HTMLElement;
   private routeEl = h('div', 'route-card');
   private warning = h('div', 'realm-warning');
+  private objectives = h('section','dominion');
   private tip = h('aside', 'first-day');
   private heroList: HTMLElement;
   private townList: HTMLElement;
@@ -137,7 +145,7 @@ export class Hud {
     menu.onclick = () => app.openMenu();
     const book = h('button', 'btn small book-link', spellIcon('book')+'Spellbook');
     book.title = 'Open spellbook (B)';
-    book.onclick = () => { if (app.hero) openSpellbook(app.hero); };
+    book.onclick = () => app.mapBook();
     this.buttons.book = book;
     const realm = h('button', 'btn small realm-link', '<span class="castle"></span>Kingdom');
     realm.title = 'Kingdom overview (K)';
@@ -192,7 +200,7 @@ export class Hud {
     tools.append(replay, layer);
     side.append(this.mini, tools, roster, actions);
     const plans = h('div', 'plans');
-    plans.append(this.warning, this.routeEl);
+    plans.append(this.warning, this.objectives, this.routeEl);
 
     this.logEl = h('div', 'log');
     this.bannerEl = h('div', 'banner');
@@ -287,12 +295,13 @@ export class Hud {
         portrait = heroPortrait(other.defId, g.state.players[other.owner].color);
       } else if (guard && visible(guard.x, guard.y)) {
         const c = CREATURES[guard.creature!];
-        enemy = c.power * guard.count!;
+        enemy = monsterPower(guard);
         portrait = creaturePortrait(c.id);
-        name = quantityWord(guard.count!) + ' ' + c.plural;
+        name = guard.escort ? guardName(guard) : quantityWord(guard.count!) + ' ' + c.plural;
       } else if (town) name = town.name;
       else if (object) {
         const labels = {
+          beacon: beaconName(object),
           market:'Marketplace', habitat:habitats[object.creature!], door:doorLabel(object),
           resource: RES_NAMES[object.res!], chest: 'Treasure Chest', windmill: levelAt(g.state.map,y) ? 'Foundry' : 'Windmill',
           artifact: ARTIFACTS[object.artifact!]?.name, mine: MINE_NAMES[object.res!],
@@ -312,6 +321,7 @@ export class Hud {
     }
     const eta = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : 'In ' + days + ' days';
     const info = h('div', 'route-detail', '<b>' + name + '</b>');
+    if (plan.intermediate) info.append(h('div','muted','First stop on route'));
     if (plan.purchases) info.append(h('div', '', '⚓ '+costHtml(BOAT_COST, g.human.res, plan.purchases)));
     if (enemy) {
       const ratio = enemy / Math.max(1, heroPower(hero));
@@ -330,18 +340,53 @@ export class Hud {
       const image = h('img');
       image.src = portrait;
       image.alt = '';
-      if (other && other.owner !== hero.owner) {
+      if ((other && other.owner !== hero.owner) || guard?.escort) {
         const scout = h('button', 'route-scout');
-        scout.title = 'Scout ' + other.name;
+        scout.title = 'Scout ' + (other?.name ?? name);
         scout.setAttribute('aria-label', scout.title);
         scout.append(image);
-        scout.onclick = () => this.inspect(x, y);
-        bindDetails(scout, () => this.inspect(x, y));
+        const inspect = () => this.inspect(guard?.x ?? x,guard?.y ?? y);
+        scout.onclick = inspect;
+        bindDetails(scout, inspect);
         card.append(scout);
       } else card.append(image);
     }
     card.append(info, go, cancel);
     card.title = 'Estimated arrival with the current army';
+  }
+
+  private updateObjectives() {
+    const app=this.app, s=app.game.state, panel=this.objectives;
+    const {sites,need,leader}=dominion(s);
+    panel.replaceChildren();
+    if (!sites.length) return;
+    const days = s.dominion?.days ?? 0;
+    const owner = leader ? playerColorName(leader) : '';
+    const status = leader ? owner+' · '+days+'/'+HOLD_DAYS+' dawns' : 'Hold '+need+' for '+HOLD_DAYS+' dawns';
+    const heading = h('button','dominion-title','<b>Dominion</b><span>'+status+'</span>');
+    heading.onclick = () => void dialog({
+      title:'Dominion', escape:undefined, buttons:[{label:'Close',value:undefined}],
+      body:'Control at least '+need+' beacons for '+HOLD_DAYS+' consecutive dawns or defeat all rivals.<br><br>'+
+        'Each beacon pays '+TRIBUTE+' gold per day. Losing the majority resets the countdown.',
+    });
+    const row=h('div','beacon-row');
+    for (const o of sites) {
+      const p=s.players[o.owner!];
+      const button=h('button','beacon-link','<i></i>'+beaconName(o));
+      button.style.setProperty('--gem',p ? hex(p.color) : '#ffcf62');
+      button.title=beaconName(o)+' · '+(p ? playerColorName(p) : 'Neutral')+' · +'+TRIBUTE+' gold/day';
+      button.setAttribute('aria-label','Focus '+button.title);
+      button.onclick=()=>app.adv.focus(o.x,o.y,true);
+      bindDetails(button,()=>{
+        const guard = app.game.monsterNear(o.x,o.y);
+        this.inspect(guard?.x ?? o.x,guard?.y ?? o.y);
+      });
+      row.append(button);
+    }
+    const meter = h('div','dawn-meter');
+    for (let i=0;i<HOLD_DAYS;i++) meter.append(h('i',i<days?'lit':''));
+    panel.classList.toggle('danger',!!leader?.id && days>=HOLD_DAYS-2);
+    panel.append(heading,row,meter);
   }
 
   private updateTip() {
@@ -378,6 +423,7 @@ export class Hud {
     this.buttons.layer.textContent=app.adv.level ? '✦ Underground ⇅' : '☀ Surface ⇅';
     this.warning.textContent = g.townsOf(0).length ? '' : '⚑ Capture a town · ' + (7 - p.noTownDays) + ' days left';
     this.showRoute();
+    this.updateObjectives();
     this.updateTip();
     const inc = g.income(p);
     this.resEl.innerHTML = RES_IDS.map((k) =>
@@ -503,6 +549,7 @@ export class Hud {
     }
     const color = (owner: number | undefined) => hex((owner ?? -1) >= 0 ? s.players[owner!].color : NEUTRAL_COLOR);
     for (const o of s.objects) {
+      if (o.type==='beacon') paintBeacon(c,(o.x+.5)*k,(o.y+.5)*k,5.6,o.owner!<0?'#ffcf62':color(o.owner));
       if (ex[o.y*w+o.x] && (o.type==='market'||o.type==='habitat'||o.type==='door')) {
         c.fillStyle=o.type==='market'?'#ffda62':o.type==='habitat'?'#99ef8b':o.doorMode==='both'?'#4cffff':'#ff964c';
         const px=(o.x+.5)*k,py=(o.y+.5)*k;

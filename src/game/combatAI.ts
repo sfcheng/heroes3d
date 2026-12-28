@@ -30,7 +30,7 @@ function heroAct(c: Combat, side: number): CEvent[] {
   }
   for (const id of h.spells) {
     const s = SPELLS[id];
-    if (!s || h.mana < s.mana) continue;
+    if (!s || s.kind === 'travel' || h.mana < s.mana) continue;
     if (s.kind === 'damage') {
       for (const e of foes) {
         const v = worth(e, c.spellPower(side, s, e));
