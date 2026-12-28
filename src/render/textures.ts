@@ -206,7 +206,7 @@ export function caveTextures() {
   return bedrock ??= loadSheet(caveUrl).then(image => landscapeTile(5, image)).catch(() => volcanic);
 }
 
-export function groundMaterial(color?: number, meadow = false, road = false, ash = false) {
+export function groundMaterial(color?: number, meadow = false, road = false, ash = false, climate?: 'snow' | 'marsh') {
   const adventure = color === undefined;
   const material = new THREE.MeshStandardMaterial({
     vertexColors: adventure,
@@ -229,7 +229,9 @@ export function groundMaterial(color?: number, meadow = false, road = false, ash
     };
     for (const [k, v] of Object.entries(layers)) shader.uniforms[k] = { value: v };
     shader.uniforms.cover = { value: new THREE.Vector3(+meadow, +road, 0) };
-    if (!adventure) shader.uniforms.region = { value: new THREE.Vector4(0, 0, 0, +ash) };
+    if (!adventure) shader.uniforms.region = {
+      value: new THREE.Vector4(climate === 'snow' ? .94 : 0, 0, climate === 'marsh' ? .92 : 0, +ash),
+    };
     shader.vertexShader =
       'varying vec3 weights;\n' +
       (adventure ? 'attribute' : 'uniform') +
@@ -320,6 +322,8 @@ export function groundMaterial(color?: number, meadow = false, road = false, ash
     if (adventure) {
       shader.vertexShader = 'attribute vec4 climate; varying vec4 region;\n' +
         shader.vertexShader.replace('weights = cover;', 'weights = cover; region = climate;');
+    }
+    if (adventure || climate) {
       shader.fragmentShader = shader.fragmentShader
         .replace('diffuseColor.rgb *= land;', `
           float drift = smoothstep(.18,.85,region.x + noiseEdge);
@@ -335,10 +339,10 @@ export function groundMaterial(color?: number, meadow = false, road = false, ash
           totalEmissiveRadiance += magma*mix(vec3(.05,.004,.001),vec3(3.9,.58,.014),crust*crust);
           totalEmissiveRadiance += vec3(.5,.061,.002)*region.y*(1.-magma);
         `).replace('bump.xy *= normalScale;', 'bump.xy *= normalScale * (1.-drift*.6-pool*.8);');
-      applyExploration(shader);
+      if (adventure) applyExploration(shader);
     }
   };
-  material.customProgramCacheKey = () => (adventure ? 'adventure' : 'combat');
+  material.customProgramCacheKey = () => (adventure ? 'adventure' : climate ? 'climate' : 'combat');
   return material;
 }
 

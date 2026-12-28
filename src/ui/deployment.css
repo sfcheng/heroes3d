@@ -8,6 +8,13 @@
 .modal:has(.deployment) .modal-title {font:24px Georgia,serif; color:#ffe3a8; margin-bottom:8px;}
 .modal:has(.deployment) .modal-buttons {margin-top:10px;}
 .deployment {gap:8px;}
+.modal:has(.rune-legend) {width:min(560px,94vw,max(330px,108vh - 255px));}
+.modal:has(.deployment) .modal-buttons .btn {min-width:0; flex:1 0 auto; padding-inline:6px; white-space:nowrap;}
+.rank-cell.field-rune {opacity:1; background:center / 94% no-repeat;}
+.rune-legend {display:grid; grid-template-columns:1fr 1fr; gap:4px; color:#ffe3a8;}
+.rune-legend > div {display:flex; align-items:center; justify-content:center; gap:7px;}
+.rune-legend img {width:clamp(32px,5vh,42px);}
+.rune-legend small {display:block; color:#dfd6c4; font-size:12px;}
 .commanders, .commander, .formation-controls {display:flex; align-items:center; justify-content:space-between; gap:9px;}
 .commander:last-child {flex-direction:row-reverse; text-align:right;}
 .commander {min-width:0;}

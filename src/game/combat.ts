@@ -2,10 +2,21 @@ import { MinHeap, rnd, type Rng } from '../core/util';
 import { CREATURES, SERAPH_HEAL_HP, type CreatureDef } from '../data/creatures';
 import { EFFECT_NAMES, SPELLS, spellValue, stoneDefense, type SpellDef } from '../data/spells';
 import { emptyArmy, heroLuck, heroMorale, heroStat } from './rules';
-import type { Army, Hero } from './types';
+import { T_ASH, T_CAVERN, T_LAVA, T_MARSH, T_SAND, T_SNOW, T_WATER, type Army, type Hero } from './types';
 
 export const CW = 12;
 export const CH = 10;
+export type Rune = 'blade' | 'ward' | 'spring';
+export const FLANK = 30, BLADE = 25, WARD = 35, SPRING = 20;
+type StrikeOptions = { ranged?: boolean; moved?: number; flank?: boolean; retaliation?: boolean };
+
+function fieldRunes(terrain: number): [Rune, Rune] {
+  switch (terrain) {
+    case T_ASH: case T_LAVA: case T_SAND: case T_CAVERN: return ['blade', 'ward'];
+    case T_MARSH: case T_WATER: case T_SNOW: return ['ward', 'spring'];
+    default: return ['spring', 'blade'];
+  }
+}
 
 export interface BattleSide {
   hero: Hero | null;
@@ -106,7 +117,7 @@ export type CEvent =
   | ({ t: 'heroStrike'; side: number } & Hit)
   | { t: 'spell'; side: number; spell: string; x: number; y: number; hits: Hit[] }
   | { t: 'buff'; uid: number; effect: string; on: boolean }
-  | { t: 'heal'; uid: number; amount: number; left: number; raised: number; from?: number }
+  | { t: 'heal'; uid: number; amount: number; left: number; raised: number; from?: number; spring?: number }
   | { t: 'morale'; uid: number; good: boolean }
   | { t: 'note'; uid: number; text: string }
   | { t: 'log'; text: string };
@@ -135,6 +146,7 @@ export class Combat {
   siegeTarget = GATE;
   private siegeTime = 0;
   obstacles = new Set<number>();
+  readonly runes = new Map<number, Rune>();
   over = false;
   winner = -1;
   fled = -1;
@@ -186,6 +198,20 @@ export class Combat {
       for (let k = 0; k < n; k++) {
         this.obstacles.add((1 + Math.floor(rnd(rng) * (CH - 2))) * CW + 4 + Math.floor(rnd(rng) * (CW - 8)));
       }
+      // Each army has the same choice of lanes. Keep the two pairs far
+      // enough apart that even a large creature can hold only one rune.
+      fieldRunes(setup.terrain).forEach((kind, lane) => {
+        const offset = (setup.terrain + n + lane) % 3;
+        for (let k = 0; k < 4; k++) {
+          const row = (1 + offset + k) % 4;
+          const i = (lane ? CH - 1 - row : row) * CW + 4;
+          const j = CW * CH - 1 - i;
+          if (this.obstacles.has(i) || this.obstacles.has(j)) continue;
+          this.runes.set(i, kind);
+          this.runes.set(j, kind);
+          break;
+        }
+      });
     }
     if (setup.deployment) this.deploy(setup.deployment);
     this.checkOver();
@@ -372,7 +398,57 @@ export class Combat {
     return v === a ? undefined : v;
   }
 
-  damage(a: CUnit, t: CUnit, o: { ranged?: boolean; moved?: number }, mode: 'roll' | 'avg'): number {
+  runeAt(x: number, y: number, size = 1) {
+    for (let dy = 0; dy < size; dy++) for (let dx = 0; dx < size; dx++) {
+      const index = (y + dy) * CW + x + dx;
+      const kind = this.runes.get(index);
+      if (kind) return { index, kind };
+    }
+  }
+
+  springAt(u: CUnit, x: number, y: number) {
+    const rune = this.runeAt(x, y, u.size);
+    if (rune?.kind !== 'spring' || (x === u.x && y === u.y)) return;
+    const heal = this.healing(u, Math.ceil(u.start * u.def.hp * SPRING / 100), true);
+    if (heal.amount) return { ...heal, index: rune.index };
+  }
+
+  private arrive(u: CUnit, x: number, y: number, ev: CEvent[]) {
+    const heal = this.springAt(u, x, y);
+    u.x = x;
+    u.y = y;
+    if (!heal) return;
+    this.runes.delete(heal.index);
+    u.hp = heal.hp;
+    u.count = heal.left;
+    ev.push({ t: 'heal', uid: u.uid, amount: heal.amount, left: heal.left, raised: heal.raised, spring: heal.index });
+    ev.push({ t: 'log', text: `Spring restores ${heal.amount} HP to ${unitName(u)}.` });
+  }
+
+  flankingAlly(a: CUnit, t: CUnit, x = a.x, y = a.y) {
+    if (a.side === t.side || !touches(t, { x, y, size: a.size })) return;
+    // Use the edges of both footprints. An obtuse angle counts, a right angle doesn't.
+    const dir = (p: number, size: number, q: number) => p + size <= q ? -1 : p >= q + t.size ? 1 : 0;
+    const dx = dir(x, a.size, t.x), dy = dir(y, a.size, t.y);
+    return this.units.find(b => !b.dead && b.side === a.side && b.uid !== a.uid && touches(t, b)
+      && dx * dir(b.x, b.size, t.x) + dy * dir(b.y, b.size, t.y) < 0);
+  }
+
+  /** First blow and probable counter, without rolling luck or modifying the battle. */
+  forecast(u: CUnit, t: CUnit, approach?: { x: number; y: number; cost: number }) {
+    const heal = approach && this.springAt(u, approach.x, approach.y);
+    const a = approach ? { ...u, x: approach.x, y: approach.y, count: heal?.left ?? u.count, hp: heal?.hp ?? u.hp } : u;
+    const ally = approach && this.flankingAlly(a, t);
+    const options = { ranged: !approach, moved: approach?.cost, flank: !!ally };
+    const damage = Math.round(this.damage(a, t, options, 'avg'));
+    const defender = { ...t };
+    this.hurt(defender, damage);
+    const counter = approach && this.canRetaliate(a, defender) ? Math.round(this.damage(defender, a, {}, 'avg')) : 0;
+    const losses = this.hurt({ ...a }, counter);
+    return { a, ally, options, heal, damage, counter, losses };
+  }
+
+  damage(a: CUnit, t: CUnit, o: StrikeOptions, mode: 'roll' | 'avg' | 'min' | 'max'): number {
     const ah = this.heroes[a.side], th = this.heroes[t.side];
     const traits = a.def.abilities;
     const A = this.attackValue(a), D = this.defenseValue(t) * (traits.includes('piercing') ? 0.65 : 1);
@@ -380,6 +456,7 @@ export class Combat {
     const per = this.has(a, 'bless') ? maxDmg
       : this.has(a, 'curse') ? minDmg
       : mode === 'roll' ? minDmg + rnd(this.rng) * (maxDmg - minDmg)
+      : mode === 'min' ? minDmg : mode === 'max' ? maxDmg
       : (minDmg + maxDmg) / 2;
     let dmg = per * a.count * (A >= D ? 1 + 0.05 * (A - D) : 1 / (1 + 0.05 * (D - A)));
     if (traits.includes('fury') && unitHp(a)*2 < a.start*a.def.hp) dmg *= 1.25;
@@ -387,6 +464,7 @@ export class Combat {
     if (traits.includes('rend') && unitHp(t) < t.start*t.def.hp) dmg *= 1.25;
     if (!o.ranged && t.def.abilities.includes('steadfast')) dmg *= 0.85;
     if (o.ranged) {
+      if (this.runeAt(t.x, t.y, t.size)?.kind === 'ward') dmg *= 1 - WARD / 100;
       if (this.longRange(a, t)) dmg *= 0.5;
       // Stone battlements shelter defenders until their section falls.
       if (this.fort && !a.side && a.x + a.size <= WALL && t.x > WALL && this.walls[t.y >> 1]) dmg *= 0.7;
@@ -396,6 +474,8 @@ export class Combat {
       if (a.def.shots > 0 && !a.def.abilities.includes('noMeleePenalty')) dmg *= 0.5;
       if (ah) dmg *= 1 + 0.1 * (ah.skills.offense ?? 0);
       if (o.moved && a.def.abilities.includes('jousting')) dmg *= 1 + 0.05 * o.moved;
+      if (o.flank) dmg *= 1 + FLANK / 100;
+      if (this.runeAt(a.x, a.y, a.size)?.kind === 'blade') dmg *= 1 + BLADE / 100;
     }
     if (th) dmg *= 1 - 0.08 * (th.skills.defense ?? 0);
     return Math.max(1, dmg);
@@ -567,7 +647,7 @@ export class Combat {
     return before - t.count;
   }
 
-  private strike(a: CUnit, t: CUnit, ev: CEvent[], o: { ranged?: boolean; moved?: number; retaliation?: boolean }) {
+  private strike(a: CUnit, t: CUnit, ev: CEvent[], o: StrikeOptions) {
     let dmg = this.damage(a, t, o, 'roll');
     let lucky = false;
     if (a.luck > 0 && rnd(this.rng) < 0.1 * a.luck) {
@@ -582,7 +662,7 @@ export class Combat {
       t: 'strike', from: a.uid, uid: t.uid, dmg, killed, left: t.count, dead: t.dead,
       ranged: !!o.ranged, lucky, retaliation: !!o.retaliation,
     });
-    ev.push({ t: 'log', text: `${who} ${verb} ${whom} for ${hitSummary(dmg, killed)}` });
+    ev.push({ t: 'log', text: `${o.flank ? 'Flank! ' : ''}${who} ${verb} ${whom} for ${hitSummary(dmg, killed)}` });
   }
 
   private finish(u: CUnit, ev: CEvent[]) {
@@ -601,8 +681,7 @@ export class Combat {
     const reach = this.reach(u);
     if (this.fits(x,y,u) && reach.has(y * CW + x)) {
       ev.push({ t: 'move', uid: u.uid, path: this.pathTo(u, x, y, reach), fly: this.isFlyer(u) });
-      u.x = x;
-      u.y = y;
+      this.arrive(u, x, y, ev);
     }
     this.finish(u, ev);
     return ev;
@@ -618,17 +697,18 @@ export class Combat {
       if (!r) return this.defend(u);
       moved = r.cost;
       ev.push({ t: 'move', uid: u.uid, path: this.pathTo(u, fx, fy, reach), fly: this.isFlyer(u) });
-      u.x = fx;
-      u.y = fy;
+      this.arrive(u, fx, fy, ev);
     }
-    this.strike(u, t, ev, { moved });
+    const flank = !!this.flankingAlly(u, t);
+    if (flank) ev.push({ t: 'note', uid: u.uid, text: `Flank +${FLANK}%` });
+    this.strike(u, t, ev, { moved, flank });
     const secondary = this.breathTarget(u, t, u.x, u.y);
     if (secondary) this.strike(u, secondary, ev, {});
     if (this.canRetaliate(u,t)) {
       t.retaliated = true;
       this.strike(t, u, ev, { retaliation: true });
     }
-    if (!u.dead && !t.dead && u.def.abilities.includes('doubleStrike')) this.strike(u, t, ev, {});
+    if (!u.dead && !t.dead && u.def.abilities.includes('doubleStrike')) this.strike(u, t, ev, { flank: !!this.flankingAlly(u, t) });
     this.finish(u, ev);
     return ev;
   }

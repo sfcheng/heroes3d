@@ -3,6 +3,8 @@ import { ABILITY_TEXT } from '../data/creatures';
 import { buildingIcon, mineIcon, spellIcon, upgradeIcon } from './illustrations';
 import { dialog, h } from './dialog';
 import './guide.css';
+import { runes } from './runes';
+import { FLANK } from '../game/combat';
 
 const pages = {
   Adventure: [
@@ -74,6 +76,10 @@ const pages = {
       'Strike',
       'Click an enemy to attack. Approach from different sides to choose your melee angle.',
     ],
+    [upgradeIcon('offense'), 'Flank', `Strike from across an enemy held by an adjacent ally for +${FLANK}% melee damage. Your ally lights up in teal. Forecasts exclude luck.`],
+    [runes.blade.icon, 'Blade', runes.blade.stat + '. ' + runes.blade.detail],
+    [runes.ward.icon, 'Ward', runes.ward.stat + '. ' + runes.ward.detail],
+    [runes.spring.icon, 'Spring', runes.spring.stat + '. ' + runes.spring.detail],
     [
       upgradeIcon('archery'),
       'Shoot',

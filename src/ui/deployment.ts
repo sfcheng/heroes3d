@@ -4,6 +4,7 @@ import { creaturePortrait, heroPortrait } from '../render/portraits';
 import { bindDetails, h, inspectCreature } from './dom';
 import { sfx } from './audio';
 import './deployment.css';
+import { runes } from './runes';
 
 /** This board is a disposable copy of the battle, including the real opening obstacles. */
 export function deploymentBoard(c: Combat, side: number, share: number) {
@@ -55,7 +56,18 @@ export function deploymentBoard(c: Combat, side: number, share: number) {
   hint.setAttribute('role', 'status');
   const reset = h('button', 'btn small', '↺ Reset');
   controls.append(hint, reset);
-  body.append(header, strength, board, controls);
+  body.append(header, strength, board);
+  if (c.runes.size) {
+    const legend = h('div', 'rune-legend');
+    for (const kind of new Set(c.runes.values())) {
+      const r = runes[kind];
+      const item = h('div', '', `<img src="${r.icon}" alt=""><span><b>${r.name}</b><small>${r.stat}</small></span>`);
+      item.title = r.detail;
+      legend.append(item);
+    }
+    body.append(legend);
+  }
+  body.append(controls);
 
   let selected: CUnit | undefined;
   const selection = () => {
@@ -98,6 +110,12 @@ export function deploymentBoard(c: Combat, side: number, share: number) {
         } else if (c.obstacles.has(y * CW + x)) {
           cell.classList.add('obstacle');
           cell.title = 'Obstacle';
+        }
+        const kind = c.runes.get(y * CW + x);
+        if (kind) {
+          cell.classList.add('field-rune');
+          cell.style.backgroundImage = 'url("' + runes[kind].icon + '")';
+          cell.title = runes[kind].name + ' · ' + runes[kind].stat;
         }
         place(cell, x, y);
         if (!selected || !open || c.unitAt(x, y)) continue;

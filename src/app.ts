@@ -1,4 +1,4 @@
-import type { BattleResult, BattleSetup } from './game/combat';
+import { Combat, type BattleResult, type BattleSetup } from './game/combat';
 import { Game, type NewGameOpts } from './game/game';
 import type { PathStep } from './game/path';
 import { BOAT_COST, canAfford, dateOf } from './game/rules';
@@ -654,7 +654,7 @@ export class App {
     if (quick) return quick;
     this.hud.show(false);
     this.engine.speed = Number(battleSpeed.get());
-    const screen = new CombatScreen(this.engine, setup, this.game.state.rng, humanSide);
+    const screen = new CombatScreen(this.engine, new Combat(setup, this.game.state.rng), humanSide);
     const res = await screen.run();
     this.engine.speed = 1;
     this.showMap();

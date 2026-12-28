@@ -802,7 +802,7 @@ button.commander-frame > span {display:flex;align-items:center;justify-content:c
 }
 .combat-info {
   position: absolute; right: 8px; top: 96px;
-  width: 230px;
+  width: min(264px, 90vw);
   padding: 8px 10px;
   background: var(--panel);
   border: 1px solid var(--gold-dim);
@@ -826,6 +826,12 @@ button.commander-frame > span {display:flex;align-items:center;justify-content:c
   .combat-info { top: 74px; font-size: 12px; }
 }
 .combat-info ul { margin: 4px 0 0; padding-left: 16px; }
+.combat-info table {width:100%; border-spacing:0 3px; color:#d1c4af;}
+.combat-info td:nth-child(even) {color:#fff1d5; font-weight:600; text-align:right;}
+.combat-info td:nth-child(3) {padding-left:14px;}
+.trial .combat-side,.trial .combat-buttons[hidden] {display:none;}
+.trial .combat-log {font-size:14px; display:flex; flex-direction:column; justify-content:center; padding:6px 12px;}
+.trial .combat-buttons {grid-template-columns:auto auto;}
 @media(max-width:870px),(max-height:625px) {
   .turn-status {padding:4px 9px; min-width:135px;}
   .turn-status strong {font-size:14px;}
@@ -847,8 +853,15 @@ button.commander-frame > span {display:flex;align-items:center;justify-content:c
   margin-top: 6px; padding-top: 6px;
   border-top: 1px solid #4a3d28; color: #ffe680; font-weight: 600;
 }
-.predict img { width: 28px; height: 28px; }
-.predict small { display: block; color: var(--ink); font-weight: 400; }
+.predict img { width: 44px; height: 44px; object-fit:contain; }
+.predict small { display: block; color: var(--ink); font: 13px/1.45 'Segoe UI',sans-serif; }
+.predict em { color: #ffbd99; font-style: normal; }
+.combat-info .predict { margin-bottom: 7px; }
+.tactical-effects span { display:block; background:#184139; color:#a9ffdc; padding:4px 7px; margin:3px 0; border-left:2px solid currentColor; }
+.tactical-effects .err { background:#4b2121; color:#ffa68e; }
+.tactical-effects .held { background:#233548; color:#aae1ff; }
+.info-head.rune-head img { border:0; }
+.rune-head b { color:#ffe3a8; font:18px Georgia,serif; }
 .fx { color: #c9b6ff; }
 @media (max-width: 900px) {
   .grid { grid-template-columns: repeat(auto-fill,minmax(min(320px,100%),1fr)); }

@@ -102,22 +102,19 @@ export function aiAct(c: Combat, a: Actor): CEvent[] {
   for (const e of foes) {
     const spots = c.attackSpots(u, e, reach);
     if (!spots.length) continue;
-    // Jousters want the longest run-up, everyone else the shortest walk.
-    const joust = u.def.abilities.includes('jousting');
-    spots.sort((p, q) => (joust ? q.cost - p.cost : p.cost - q.cost));
-    const dealt = worth(e, c.damage(u, e, { moved: spots[0].cost }, 'avg'));
-    const canHitBack = c.canRetaliate(u,e);
-    const taken = canHitBack ? worth(u, c.damage(e, u, {}, 'avg')) * 0.4 : 0;
     for (const candidate of spots) {
+      const f = c.forecast(u, e, candidate);
+      const dealt = worth(e, f.damage);
+      const taken = worth(f.a, f.counter) * 0.4;
+      const recovered = (f.heal?.amount ?? 0) / u.def.hp * u.def.power;
       const extra = c.breathTarget(u, e, candidate.x, candidate.y);
-      const splash = extra ? worth(extra, c.damage(u, extra, {}, 'avg')) * (extra.side === u.side ? -1.5 : 1) : 0;
-      const v = dealt - taken + splash;
+      const splash = extra ? worth(extra, c.damage(f.a, extra, {}, 'avg')) * (extra.side === u.side ? -1.5 : 1) : 0;
+      const v = dealt - taken + splash + recovered - candidate.cost * 0.001;
       if (v > bs) {
         bs = v;
         target = e;
         spot = candidate;
       }
-      if (!u.def.abilities.includes('breath')) break;
     }
   }
   const power = c.gracePower(u);
@@ -148,9 +145,16 @@ export function aiAct(c: Combat, a: Actor): CEvent[] {
     }
   }
   let bx = -1, by = -1, bd = dist(u, goal);
+  const shooters = foes.some(e => c.canShoot(e));
   for (const [i, r] of reach) {
     const x = i % CW, y = (i / CW) | 0;
-    const d = dist({ x, y, size:u.size }, goal) + r.cost * 0.01;
+    const distance = dist({ x, y, size:u.size }, goal);
+    const rune = c.runeAt(x, y, u.size)?.kind;
+    const heal = rune === 'spring' && c.springAt(u, x, y);
+    if (!heal && distance >= dist(u, goal)) continue;
+    const bonus = heal ? 2 + 10 * heal.amount / (u.start * u.def.hp)
+      : rune === 'ward' && shooters ? 1.6 : rune === 'blade' ? 0.65 : 0;
+    const d = distance + r.cost * 0.01 - bonus;
     if (d < bd) {
       bd = d;
       bx = x;

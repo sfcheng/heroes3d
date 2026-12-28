@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { CombatEffects } from './combatEffects';
-import { lerp, type Rng } from '../core/util';
+import { lerp } from '../core/util';
 import { ABILITY_TEXT } from '../data/creatures';
 import { HEROES } from '../data/heroes';
 import { EFFECT_NAMES, SPELLS, type SpellDef } from '../data/spells';
 import { openSpellbook } from '../ui/spellbook';
 import { showControls } from '../ui/guide';
+import { runes } from '../ui/runes';
 import { battleSpeed } from '../core/preferences';
 import { spellIcon } from '../ui/illustrations';
 import {
@@ -13,11 +14,11 @@ import {
   Combat,
   CW,
   WALL, GATE,
+  FLANK, type Rune,
   unitHp,
   unitName,
   type Actor,
   type BattleResult,
-  type BattleSetup,
   type CEvent,
   type CUnit,
   type Hit,
@@ -69,7 +70,7 @@ function shotType(id: string) {
 
 const SIDE_BG = ['rgba(34,70,150,0.92)', 'rgba(150,34,34,0.92)'];
 const GROUND: Record<number, number> = { [T_DIRT]: 0xe1d8d2, [T_ROAD]: 0xf5ebd7, [T_SAND]: 0xffdb7a,
-  [T_ASH]:0xc5bab5, [T_SNOW]:0xdbf6ff, [T_MARSH]:0x75995d, [T_CAVERN]:0x7667a2 };
+  [T_ASH]:0xc5bab5, [T_SNOW]:0xd6e1f4, [T_MARSH]:0xb6c7ae, [T_CAVERN]:0x7667a2 };
 
 /** One tactical battle: scene, animation and the player's controls. */
 export class CombatScreen implements View {
@@ -96,6 +97,8 @@ export class CombatScreen implements View {
   private spell: SpellDef | null = null;
   private hover: Hover | null = null;
   private hoverUnit: CUnit | null = null;
+  private hoverRune?: Rune;
+  private seals = new Map<number, THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>>();
   private pointer: PointerPosition | null = null;
   private cursor = 'default';
   private auto = false;
@@ -103,6 +106,7 @@ export class CombatScreen implements View {
   private siegeProps: THREE.Mesh[] = [];
   private tide = {value:0};
   private fieldMaterial: THREE.Material;
+  private snow?: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>;
 
   private el: HTMLElement;
   private barEl: HTMLElement;
@@ -112,19 +116,45 @@ export class CombatScreen implements View {
   private sideEls: HTMLElement[] = [];
   private btns: Record<string, HTMLButtonElement> = {};
 
-  constructor(engine: Engine, setup: BattleSetup, rng: Rng, humanSide: number) {
+  private trial = false;
+
+  constructor(engine: Engine, combat: Combat, humanSide: number) {
+    const setup = combat.setup;
     this.engine = engine;
     engine.canvas.addEventListener('pointerleave', this.leaveField);
     engine.canvas.addEventListener('pointercancel', this.leaveField);
     this.humanSide = humanSide;
-    this.c = new Combat(setup, rng);
+    this.c = combat;
     this.colors = [setup.att.owner, setup.def.owner].map((o) => (o >= 0 ? PLAYER_COLORS[o] : NEUTRAL_COLOR));
 
     // ----- scene -----
     const cavern = setup.terrain===T_CAVERN;
-    const sky = cavern ? 0x101429 : 0x9cc8ee;
+    const winter = setup.terrain === T_SNOW;
+    const sky = cavern ? 0x101429 : winter ? 0xd9e4f4 : 0x9cc8ee;
     this.scene.background = new THREE.Color(sky);
-    this.scene.fog = new THREE.Fog(sky, cavern ? 17 : 38, cavern ? 39 : 95);
+    this.scene.fog = new THREE.Fog(sky, cavern ? 17 : winter ? 19 : 38, cavern ? 39 : winter ? 49 : 95);
+    if (winter && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const particles = new THREE.BufferGeometry();
+      const points = new Float32Array(420 * 3);
+      for (let i = 0; i < points.length; i += 3) {
+        points[i] = Math.random() * 26 - 7;
+        points[i + 1] = Math.random() * 7;
+        points[i + 2] = Math.random() * 22 - 6;
+      }
+      particles.setAttribute('position', new THREE.BufferAttribute(points, 3));
+      const flake = document.createElement('canvas');
+      flake.width = flake.height = 32;
+      const ctx = flake.getContext('2d')!;
+      const fade = ctx.createRadialGradient(16, 16, 2, 16, 16, 16);
+      fade.addColorStop(0, '#fff');
+      fade.addColorStop(1, '#fff0');
+      ctx.fillStyle = fade;
+      ctx.fillRect(0, 0, 32, 32);
+      this.snow = new THREE.Points(particles, new THREE.PointsMaterial({
+        map: new THREE.CanvasTexture(flake), size: .085, opacity: .82, transparent: true, depthWrite: false,
+      }));
+      this.scene.add(this.snow);
+    }
     this.scene.environment = daylight;
     this.scene.environmentIntensity = cavern ? .29 : .46;
     this.scene.add(new THREE.HemisphereLight(0xe0f0ff, 0x82674d, 0.75));
@@ -153,7 +183,8 @@ export class CombatScreen implements View {
     groundGeo.computeTangents();
     const groundMat = this.fieldMaterial = naval ? seaMaterial(this.tide)
       : cavern ? caveMaterial(this.tide,false)
-      : groundMaterial(groundColor, meadow, setup.terrain === T_ROAD, setup.terrain === T_ASH);
+      : groundMaterial(groundColor, meadow, setup.terrain === T_ROAD, setup.terrain === T_ASH,
+          winter ? 'snow' : setup.terrain === T_MARSH ? 'marsh' : undefined);
     if (naval) {
       groundGeo.rotateX(-Math.PI/2);
       const n=groundGeo.attributes.position.count;
@@ -190,6 +221,20 @@ export class CombatScreen implements View {
       new THREE.LineBasicMaterial({ color: cavern ? 0x040711 : 0x13200d, transparent: true, opacity: 0.52 }),
     );
     this.scene.add(grid);
+
+    const icons = new Map<Rune, THREE.Texture>();
+    for (const [i, kind] of this.c.runes) {
+      const map = icons.get(kind) ?? new THREE.TextureLoader().load(runes[kind].icon);
+      icons.set(kind, map);
+      map.colorSpace = THREE.SRGBColorSpace;
+      const seal = new THREE.Mesh(new THREE.PlaneGeometry(.98, .98),
+        new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false }));
+      seal.rotation.x = -Math.PI / 2;
+      seal.position.set(i % CW + .5, .035, Math.floor(i / CW) + .5);
+      seal.renderOrder = 1;
+      this.scene.add(seal);
+      this.seals.set(i, seal);
+    }
 
     for (let i = 0; i < CW * CH; i++) {
       const t = new THREE.Mesh(
@@ -352,6 +397,7 @@ export class CombatScreen implements View {
 
   private dress(town: boolean, meadow: boolean) {
     const barren=this.c.setup.terrain===T_ASH;
+    const winter = this.c.setup.terrain === T_SNOW;
     const lists: THREE.Matrix4[][] = [[], [], [], [], []];
     const q = new THREE.Quaternion(),
       up = new THREE.Vector3(0, 1, 0);
@@ -363,7 +409,7 @@ export class CombatScreen implements View {
       if (x > -3.5 && x < CW + 3.5 && z > -2.5 && z < CH + 2.5) continue;
       if (z > CH && Math.abs(x - CW / 2) < 9 && z < CH + 14) continue; // keep the camera's view clear
       const s = 1.4 + Math.random() * 1.6;
-      const kind = barren || Math.random() < 0.12 ? 2 : Math.random() < 0.6 ? 0 : 1;
+      const kind = barren || Math.random() < 0.12 ? 2 : winter ? 1 : Math.random() < 0.6 ? 0 : 1;
       lists[kind].push(
         new THREE.Matrix4().compose(
           new THREE.Vector3(x, 0, z),
@@ -372,7 +418,7 @@ export class CombatScreen implements View {
         ),
       );
     }
-    for (let k = 0; k < (barren ? 0 : meadow ? 2400 : 630); k++) {
+    for (let k = 0; k < (barren || winter ? 0 : meadow ? 2400 : 630); k++) {
       const x = Math.random() * (CW + 16) - 8,
         z = Math.random() * (CH + 16) - 8;
       const inside = x > 0 && x < CW && z > 0 && z < CH;
@@ -398,7 +444,7 @@ export class CombatScreen implements View {
     });
     for (let k = 0; k < 9; k++) {
       const a = (k / 9) * Math.PI * 2 + 0.3;
-      const hill = new THREE.Mesh(new THREE.IcosahedronGeometry(14 + (k % 3) * 5, 1), mat(k % 2 ? 0x4f8a45 : 0x5a8f52));
+      const hill = new THREE.Mesh(new THREE.IcosahedronGeometry(14 + (k % 3) * 5, 1), mat(winter ? 0xd9e4f4 : k % 2 ? 0x4f8a45 : 0x5a8f52));
       hill.scale.y = 0.35 + (k % 4) * 0.08;
       hill.position.set(CW / 2 + Math.cos(a) * 62, -2, CH / 2 + Math.sin(a) * 58);
       this.siegeProps.push(hill);
@@ -452,6 +498,36 @@ export class CombatScreen implements View {
   }
 
   // ---------- main loop ----------
+
+  async playTrial(name: string, hint: string): Promise<'solved' | 'missed' | 'exit'> {
+    const prev = this.engine.view;
+    this.trial = true;
+    this.cam.dist *= .74;
+    this.engine.setView(this);
+    try {
+      this.el.classList.add('trial');
+      const controls = this.btns.auto.parentElement!;
+      const tip = h('button', 'btn', 'Hint');
+      tip.onclick = () => { this.logEl.textContent = hint; };
+      const exit = h('button', 'btn', 'Exit');
+      exit.onclick = () => this.commit([]);
+      controls.replaceChildren(tip, exit);
+      this.logEl.textContent = 'Defeat all enemies in one action. Aim at different sides of a target.';
+      this.current = this.c.next([])!;
+      const turn = this.playerTurn(this.current);
+      this.turnStatus.innerHTML = `<small>One action</small><strong>${name}</strong>`;
+      const events = await turn;
+      if (!events.length) return 'exit';
+      controls.hidden = true;
+      this.clearTiles();
+      await this.play(events);
+      return this.c.winner === this.humanSide ? 'solved' : 'missed';
+    } finally {
+      this.el.remove();
+      this.engine.setView(prev);
+      this.dispose();
+    }
+  }
 
   async run(): Promise<BattleResult> {
     const prev = this.engine.view;
@@ -605,6 +681,10 @@ export class CombatScreen implements View {
       return;
     }
     const key = e.key.toLowerCase();
+    if (this.trial) {
+      if (e.code === 'Escape') this.commit([]);
+      return;
+    }
     if (key === 'w' || key === 'd' || e.code === 'KeyW' || e.code === 'KeyD') {
       e.preventDefault();
       const wait = key === 'w' || (key !== 'd' && e.code === 'KeyW');
@@ -688,7 +768,7 @@ export class CombatScreen implements View {
         h = window.innerHeight / 2;
       const dx = t.pointer.clientX - (1 + center.x) * w;
       const dy = t.pointer.clientY - (1 - center.y) * h;
-      const centered = Math.hypot(dx, dy) < 3;
+      const centered = Math.hypot(dx, dy) < 6;
       let best = spots[0],
         score = -Infinity,
         angle = 0;
@@ -696,7 +776,14 @@ export class CombatScreen implements View {
         const origin = this.stackPos(u, s.x, s.y).project(this.camera);
         const sx = (origin.x - foot.x) * w,
           sy = (foot.y - origin.y) * h;
-        const alignment = centered ? -s.cost : (dx * sx + dy * sy) / Math.hypot(sx, sy);
+        let alignment = (dx * sx + dy * sy) / Math.hypot(sx, sy);
+        if (centered && this.trial) alignment = -s.cost;
+        else if (centered) {
+          // A central click favours a safe, strong opening. Aim off-centre to override.
+          const f = c.forecast(u, target, s);
+          const extra = c.breathTarget(u, target, s.x, s.y);
+          alignment = (extra?.side === u.side ? -1e8 : 0) + f.damage - f.counter + (f.heal?.amount ?? 0) - s.cost * .01;
+        }
         if (alignment > score) {
           score = alignment;
           best = s;
@@ -772,6 +859,8 @@ export class CombatScreen implements View {
     const t = this.pointer && this.pick(this.pointer);
     const previous = this.hover;
     const previousUnit = this.hoverUnit;
+    const previousRune = this.hoverRune;
+    this.hoverRune = t ? this.c.runes.get(t.y * CW + t.x) : undefined;
     this.hoverUnit = t ? (this.c.unitAt(t.x, t.y) ?? null) : null;
     const next = this.resolveHover(t);
     this.hover = next;
@@ -782,6 +871,7 @@ export class CombatScreen implements View {
     if (
       !force &&
       previousUnit === this.hoverUnit &&
+      previousRune === this.hoverRune &&
       previous?.kind === next?.kind &&
       (next?.kind !== 'attack' || (previous?.kind === 'attack' && meleeCursor(previous.angle) === icon)) &&
       (!next || !('x' in next) || (previous && 'x' in previous && previous.x === next.x && previous.y === next.y))
@@ -858,7 +948,8 @@ export class CombatScreen implements View {
       }
     } else if (p.actor.kind === 'unit') {
       const u = p.actor.unit;
-      for (const i of this.reach.keys()) this.tint(i % CW, (i / CW) | 0, 0x8fd0ff, 0.2, u.size);
+      const snow = c.setup.terrain === T_SNOW;
+      for (const i of this.reach.keys()) this.tint(i % CW, (i / CW) | 0, snow ? 0x1069af : 0x8fd0ff, snow ? .32 : .2, u.size);
       this.tint(u.x, u.y, 0xffe680, 0.4, u.size);
       const shooting = c.canShoot(u);
       for (const e of c.units) {
@@ -884,6 +975,8 @@ export class CombatScreen implements View {
       this.tint(hv.x, hv.y, 0xffe680, 0.6, size);
       this.tint(hv.target.x, hv.target.y, 0xff3020, 0.6, hv.target.size);
       if (p.actor.kind === 'unit') {
+        const ally = c.flankingAlly(p.actor.unit, hv.target, hv.x, hv.y);
+        if (ally) this.tint(ally.x, ally.y, 0x39ffce, .8, ally.size);
         const extra = c.breathTarget(p.actor.unit, hv.target, hv.x, hv.y);
         if (extra) this.tint(extra.x, extra.y, extra.side === this.humanSide ? 0xff9933 : 0xff3020, 0.65, extra.size);
       }
@@ -899,6 +992,9 @@ export class CombatScreen implements View {
 
   private showInfo(icon: CombatCursor | null = null) {
     const u = this.hoverUnit;
+    const c = this.c, p = this.pending, hv = this.hover;
+    const casualties = (t: CUnit, damage: number) => t.count - Math.max(0, Math.ceil((unitHp(t) - damage) / t.def.hp));
+    const hit = (t: CUnit, damage: number) => `${damage} damage · ${casualties(t, damage)} lost`;
     this.infoEl.classList.toggle('at-left', (this.pointer?.clientX ?? 0) > innerWidth / 2);
     if (this.hover?.kind === 'cast' && this.spell?.kind === 'area') {
       const spell = this.spell;
@@ -907,7 +1003,7 @@ export class CombatScreen implements View {
         const damage = this.c.spellPower(this.humanSide, spell, target);
         const ally = target.side === this.humanSide;
         return `<div class="predict ${ally ? 'err' : ''}"><img src="${creaturePortrait(target.def.id)}" alt="">
-          <div>${ally ? '⚠ Friendly fire' : unitName(target)}<small>${damage} damage</small></div></div>`;
+          <div>${ally ? '⚠ Friendly fire' : unitName(target)}<small>${hit(target, damage)}</small></div></div>`;
       }).join('') : '<div>No targets</div>');
       this.infoEl.style.display = 'block';
       return;
@@ -921,32 +1017,53 @@ export class CombatScreen implements View {
       return;
     }
     if (!u || u.dead) {
+      const mover = p?.actor.kind === 'unit' && hv?.kind === 'move' ? p.actor.unit : null;
+      const kind = mover && hv?.kind === 'move' ? c.runeAt(hv.x, hv.y, mover.size)?.kind : this.hoverRune;
+      if (kind && p && !this.spell) {
+        const r = runes[kind];
+        const heal = mover && hv?.kind === 'move' && c.springAt(mover, hv.x, hv.y);
+        const detail = heal ? `+${heal.amount} HP · ${heal.raised} raised` : r.detail;
+        this.infoEl.innerHTML = `<div class="info-head rune-head"><img src="${r.icon}" alt="">
+          <div><b>${r.name}</b><br>${r.stat}</div></div><small>${detail}</small>`;
+        this.infoEl.style.display = 'block';
+        return;
+      }
       this.infoEl.style.display = 'none';
       return;
     }
-    const c = this.c,
-      d = u.def;
+    const d = u.def;
     let forecast = '';
-    const p = this.pending;
-    const hv = this.hover;
+    let effectsText = '';
+    const held = c.runeAt(u.x, u.y, u.size)?.kind;
     if (p && hv && (hv.kind === 'attack' || hv.kind === 'shoot') && p.actor.kind === 'unit' && hv.target === u) {
       const a = p.actor.unit;
-      const moved = hv.kind === 'attack' ? (this.reach.get(hv.y * CW + hv.x)?.cost ?? 0) : 0;
-      const dmg = Math.round(c.damage(a, u, { ranged: hv.kind === 'shoot', moved }, 'avg'));
-      const kills = Math.min(u.count, Math.floor((dmg + d.hp - u.hp) / d.hp));
-      forecast = `~${dmg} damage, ~${kills} killed`;
+      const f = c.forecast(a, u, hv.kind === 'attack' ? { x: hv.x, y: hv.y, cost: this.reach.get(hv.y * CW + hv.x)?.cost ?? 0 } : undefined);
+      const lo = Math.round(c.damage(f.a, u, f.options, 'min')), hi = Math.round(c.damage(f.a, u, f.options, 'max'));
+      const range = (l: number, h: number) => l === h ? String(l) : l + '–' + h;
+      forecast = `<strong>${range(lo, hi)}</strong> damage · <strong>${range(casualties(u, lo), casualties(u, hi))}</strong> lost`;
       if (hv.kind === 'attack') {
-        forecast += c.canRetaliate(a,u) ? '<br>Can retaliate if alive' : '<br>No retaliation';
+        if (a.def.abilities.includes('doubleStrike')) effectsText += '<span>First of two strikes</span>';
+        if (f.ally) effectsText += `<span>Flank +${FLANK}% · ${unitName(f.ally)}</span>`;
+        else if (c.attackSpots(a, u, this.reach).some(s => c.flankingAlly(a, u, s.x, s.y))) {
+          effectsText += '<span>Change angle to flank</span>';
+        }
+        if (f.heal) effectsText += `<span>Spring +${f.heal.amount} HP · ${f.heal.raised} raised</span>`;
+        if (c.runeAt(hv.x, hv.y, a.size)?.kind === 'blade') effectsText += `<span>Blade ${runes.blade.stat}</span>`;
+        forecast += !c.canRetaliate(a,u) || lo >= unitHp(u) ? '<br>No retaliation'
+          : f.counter ? `<br><em>Return ~${f.counter} · ~${f.losses} lost</em>` : '<br>May retaliate';
         const extra = c.breathTarget(a,u,hv.x,hv.y);
-        if (extra) forecast += '<br>' + (extra.side === a.side ? '<b class="err">⚠ Friendly fire</b>' : 'Also hits') + ' · ' + unitName(extra);
+        if (extra) {
+          const dmg = Math.round(c.damage(f.a, extra, {}, 'avg'));
+          effectsText += `<span class="${extra.side === a.side ? 'err' : ''}">${extra.side === a.side ? '⚠ Friendly fire' : 'Breath'} · ${unitName(extra)} · ~${casualties(extra, dmg)} lost</span>`;
+        }
       }
       if (hv.kind === 'shoot' && c.longRange(a, u)) {
         forecast = '<strong style="color:#ffbf61">↓ Distance −50%</strong><br>' + forecast;
       }
     } else if (p && hv && hv.kind === 'heroAttack' && hv.target === u) {
-      forecast = `${c.heroDamage(this.humanSide)} damage`;
+      forecast = hit(u, c.heroDamage(this.humanSide));
     } else if (hv?.kind === 'cast' && this.spell && (this.spell.kind === 'damage' || this.spell.kind === 'area')) {
-      forecast = `${c.spellPower(this.humanSide, this.spell, u)} damage`;
+      forecast = hit(u, c.spellPower(this.humanSide, this.spell, u));
     }
     const label =
       hv?.kind === 'cast' ? this.spell!.name : icon === attacks.blocked && !this.spell ? 'Out of reach' : icon?.label;
@@ -959,13 +1076,15 @@ export class CombatScreen implements View {
     const effects = u.effects.map((e) => `<li class="fx">${EFFECT_NAMES[e.id]} (${e.turns + 1} turns)</li>`).join('');
     this.infoEl.innerHTML = `
       <div class="info-head"><img src="${creaturePortrait(d.id)}" alt=""><div><b>${u.count} ${unitName(u)}</b><br><small>${u.side === this.humanSide ? 'Your troops' : 'Enemy'}</small></div></div>
+      ${extra}
+      <div class="tactical-effects">${effectsText}${held && held !== 'spring' ? `<span class="held">${runes[held].name} · ${runes[held].stat}</span>` : ''}</div>
       <table>
         <tr><td>Attack</td><td>${c.attackValue(u)}</td><td>Defense</td><td>${+c.defenseValue(u).toFixed(1)}</td></tr>
         <tr><td>Damage</td><td>${d.minDmg}-${d.maxDmg}</td><td>Health</td><td>${u.hp}/${d.hp}</td></tr>
         <tr><td>Speed</td><td>${d.speed}</td><td>Initiative</td><td>${Math.round(c.initOf(u) * 10) / 10}</td></tr>
         ${d.shots ? `<tr><td>Shots</td><td>${u.shots}</td><td></td><td></td></tr>` : ''}
       </table>
-      <ul>${abilities}${effects}</ul>${extra}`;
+      <ul>${abilities}${effects}</ul>`;
     this.infoEl.style.display = 'block';
   }
 
@@ -1017,7 +1136,7 @@ export class CombatScreen implements View {
       this.turnStatus.classList.toggle('enemy',side !== this.humanSide);
       this.turnStatus.innerHTML = `<small>Round ${c.roundNumber} · ${label}</small><strong>${name}</strong>`;
     }
-    if (!c.over) for (const a of c.preview(9, this.current)) this.barEl.append(pic(a));
+    if (!this.trial && !c.over) for (const a of c.preview(9, this.current)) this.barEl.append(pic(a));
 
     [c.setup.att, c.setup.def].forEach((sd, side) => {
       const hero = c.heroes[side];
@@ -1056,6 +1175,7 @@ export class CombatScreen implements View {
     }
     // The next player turn resolves the stored pointer against the new board.
     this.hover = null;
+    if (!this.pending) this.hoverUnit = null;
     this.showInfo();
   }
 
@@ -1150,6 +1270,13 @@ export class CombatScreen implements View {
           break;
         }
         case 'heal': {
+          if (e.spring !== undefined) {
+            const seal = this.seals.get(e.spring);
+            if (seal) seal.visible = false;
+            const at = this.stackPos(this.units.get(e.uid)!.u).setY(.55);
+            this.sound('heal', at);
+            await this.engine.wait(this.fx.spell(at, at, SPELLS.heal));
+          }
           if (e.from !== undefined) await this.animGrace(e.from, e.uid, e.raised === e.left);
           const uv = this.units.get(e.uid);
           if (uv) {
@@ -1432,6 +1559,16 @@ export class CombatScreen implements View {
   }
 
   private dispose() {
+    this.snow?.geometry.dispose();
+    this.snow?.material.map?.dispose();
+    this.snow?.material.dispose();
+    const textures = new Set<THREE.Texture>();
+    for (const seal of this.seals.values()) {
+      if (seal.material.map) textures.add(seal.material.map);
+      seal.geometry.dispose();
+      seal.material.dispose();
+    }
+    for (const texture of textures) texture.dispose();
     this.fieldMaterial.dispose();
     for (const prop of [...this.ramparts,...this.siegeProps]) prop.geometry.dispose();
     this.fx.dispose();
@@ -1461,6 +1598,16 @@ export class CombatScreen implements View {
   update(dt: number) {
     this.tide.value+=dt;
     this.time += dt;
+    if (this.snow) {
+      const points = this.snow.geometry.attributes.position;
+      for (let i = 0; i < points.count; i++) {
+        const y = points.getY(i) - dt * (.62 + (i % 11) * .045);
+        const x = points.getX(i) + dt * (.18 + .36 * Math.sin(this.time + i));
+        points.setXY(i, x > 19 ? x - 26 : x, y < 0 ? y + 7 : y);
+      }
+      points.needsUpdate = true;
+    }
+    for (const [i, seal] of this.seals) seal.material.opacity = .91 + .09 * Math.sin(this.time * 2.6 + i);
     const keys = this.engine.keys;
     if (this.engine.inputEnabled()) {
       if (keys.has('KeyQ')) this.cam.yaw += dt * 1.2;
@@ -1490,9 +1637,11 @@ export class CombatScreen implements View {
         const left = uv.u.side === 0;
         const inset = left ? uv.holder.position.x : CW - uv.holder.position.x;
         const margin = THREE.MathUtils.clamp(1.5 - inset, 0, 1);
-        uv.label.position.x = (left ? -1 : 1) * (0.36 + 0.61 * margin);
         const height = Math.min(0.3, Math.max(0.119, this.cam.dist * 0.022));
-        uv.label.scale.set(uv.label.userData.aspect * height, height, 1);
+        const width = uv.label.userData.aspect * height;
+        const offset = Math.max(0, Math.min(.28, .44 - width / 2));
+        uv.label.position.x = (left ? -1 : 1) * (offset + (.97 - offset) * margin);
+        uv.label.scale.set(width, height, 1);
       }
     }
     for (const r of this.heroRigs) r?.update(dt * this.engine.speed);

@@ -54,6 +54,12 @@ Open the local address printed by Vite. The in-game guide is available from the 
 
 New Game shows starting troop ranges in gold. Select a portrait to inspect its base stats. During battle, hover an initiative portrait to see the stack's current stats. The Kingdom screen tracks campaign totals.
 
+**Battle Trials** on the main menu offers three one-action puzzles. Aim at different sides of an enemy to change the attack angle. Use Hint for a clue or Escape to leave. Completion stars are stored in this browser separately from campaign saves.
+
+**Flanking** grants +30% melee damage when an ally touches the enemy from the opposite side, including oblique angles wider than 90°. A teal tile marks the supporting ally. The preview shows the first hit before luck and estimates retaliation from the surviving defenders.
+
+Field and naval battles have two mirrored pairs of runes. The terrain determines which kinds appear. Either army can use them. Hold a Blade for +25% melee damage, including retaliation, or a Ward for 35% less damage from shooters. Move a wounded stack onto a Spring to recover up to 20% of its starting HP, including lost creatures. Each Spring works once, even on the way into a melee strike. Passing through it leaves it intact.
+
 Heroes can leave during deployment or on a friendly turn. **Flee** abandons the entire army. Rehire the hero for 2,500 gold at any friendly tavern with ten new local troops. **Surrender** pays half the surviving army’s recruitment gold, rounded up. The hero returns through a friendly tavern for free with those survivors. Both options preserve level, skills, spells and artifacts. A hero whose departure would end the campaign cannot pay for a return.
 
 Outmatched computer heroes can flee in quick or live battles. They can offer gold to surrender between actions on the live battlefield. Accept to win the battle and collect their payment. Refuse to resume the fight.

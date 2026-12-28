@@ -1,0 +1,20 @@
+.modal-back:has(.trial-list) {
+  background:linear-gradient(#07192370,#02080ebe),url('../art/realms.webp') center / cover;
+}
+.modal:has(.trial-list) {
+  background:linear-gradient(155deg,#253638,#101c21 45%,#0c151b);
+  border-color:#cca467;
+  padding:22px;
+}
+.trial-list {display:grid; gap:10px; text-align:center; color:#eddfbc;}
+.trial-list > div {margin-bottom:6px;}
+.trial-card {
+  display:flex; align-items:center; padding:9px; gap:16px;
+  background:linear-gradient(105deg,#243338,#101a21); border:1px solid #937444; border-radius:5px;
+  font:20px Georgia,serif; color:#ffebbf; cursor:pointer; text-align:left;
+}
+.trial-card img {width:62px; height:62px; border:1px solid #be975d; border-radius:3px;}
+.trial-card small {display:block; font:600 12px 'Segoe UI',sans-serif; color:#a0ccc6; margin-bottom:4px; letter-spacing:.1em; text-transform:uppercase;}
+.trial-card strong {margin-left:auto; padding-right:9px; color:#ffd979; font-size:26px;}
+.trial-card:hover,.trial-card:focus-visible {outline:2px solid #eeca86; outline-offset:1px; background:linear-gradient(105deg,#364a49,#192627);}
+.trial-summary {text-align:center; line-height:1.5;}
