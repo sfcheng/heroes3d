@@ -138,7 +138,7 @@ function pickTarget(g: Game, p: Player, h: Hero): Target | null {
         }
         break;
       case 'resource': v = o.res === 'gold' ? o.amount! : 700; break;
-      case 'chest': v = 1500; break;
+      case 'chest': v = o.prize ? 4500 + 1000 * o.prize : 1500; break;
       case 'artifact': v = 3000; break;
       case 'mine': v = o.owner === p.id ? 0 : o.res === 'gold' ? 8000 : 4000; break;
       case 'monster': v = o.escort ? 2400 : 1200; break;

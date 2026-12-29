@@ -18,6 +18,14 @@ Open the **Strategic map (G)** to filter explored sites. Drag to pan, scroll to 
 
 Open the **Journal (J)** to plan a route to an explored site. Select a contract to filter matching destinations. Rewards are automatic and independent for each player. Each contract pays once per week, even when a single expedition completes several contracts.
 
+**Treasure race** runs alongside the normal victory conditions in new campaigns. Find the gold diamond on the minimap or select the race in the Journal to preview a route. All players see the same target. Each chest still offers gold or experience. The first hero to reach it also earns the round's bonus.
+
+1. Secure 6 wood and 6 ore on land.
+2. Collect 2 of each rare resource. Look for floating cargo on sea maps.
+3. Gain 1 permanent Attack and Defense for the collecting hero. Look underground on two-layer maps.
+
+Anyone can win the next round, even if a rival won the previous one. Other floating cargo can be collected by ship for gold or experience at any time.
+
 | Contract | Objective | Bonus |
 | --- | --- | --- |
 | Monster hunt | Defeat a mixed warband or a tier IV or higher neutral guard | 800 gold |

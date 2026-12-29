@@ -23,7 +23,7 @@ import {
   artifactModel,
   basaltGeometry,
   BAKED_MATERIAL,
-  chestModel,
+  mapTreasure,
   heroSpec,
   learnStoneModel,
   mineModel,
@@ -595,7 +595,7 @@ export class AdventureView implements View {
       case 'resource':
         return { obj: resourceModel(o.res!) };
       case 'chest':
-        return { obj: chestModel() };
+        return { obj: mapTreasure(this.game.state.map.terrain[o.y*this.game.state.map.w+o.x]===T_WATER,!!o.prize) };
       case 'mine':
         return { obj: mineModel(o.res!) };
       case 'artifact':
@@ -679,7 +679,7 @@ export class AdventureView implements View {
       const key = `o${o.id}`;
       seen.add(key);
       const signature = o.type === 'beacon' ? 'beacon-'+o.owner : o.type === 'mine' ? `mine-${o.res}`
-        : o.type==='monster' ? 'monster-'+o.creature : o.type;
+        : o.type==='monster' ? 'monster-'+o.creature : o.prize ? 'prize' : o.type;
       const node = this.ensure(key, signature, o.x, o.y, () => this.makeObject(o));
       node.obj.position.copy(this.tilePos(o.x, o.y));
       if (o.type === 'mine') {

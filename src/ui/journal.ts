@@ -3,7 +3,8 @@ import treasure from '../art/treasure.webp';
 import type { ChronicleEntry } from '../game/chronicle';
 import { ARTIFACTS } from '../data/heroes';
 import { CREATURES } from '../data/creatures';
-import { levelAt, STAT_NAMES, type MapObj } from '../game/types';
+import { levelAt, STAT_NAMES, T_WATER, type MapObj } from '../game/types';
+import { prizeLabel } from '../game/hunt';
 import { completed, contracts, discoveries, objective, offers, type Contract } from '../game/expeditions';
 import { beaconName } from '../game/beacons';
 import { guardName } from '../game/warbands';
@@ -30,7 +31,10 @@ function siteInfo(o:MapObj, lower:boolean, app:App):[string,string] {
     case 'habitat': return [habitats[o.creature!]+' · '+o.count,'<img src="'+creaturePortrait(o.creature!)+'" alt="">'];
     case 'monster': return [guardName(o),'<img src="'+creaturePortrait(o.creature!)+'" alt="">'];
     case 'market': return ['Marketplace',buildingIcon(app.game.human.faction,'market')];
-    default: return ['Treasure Chest','<img alt="" src="'+treasure+'">'];
+    default: {
+      const map=app.game.state.map;
+      return [map.terrain[o.y*map.w+o.x]===T_WATER?'Floating Cargo':'Treasure Chest','<img alt="" src="'+treasure+'">'];
+    }
   }
 }
 
@@ -93,10 +97,10 @@ export async function openJournal(app:App) {
       if(!results.children.length) results.append(h('p','muted','Major events will appear here.'));
       return;
     }
-    const shown = entries.filter(({o})=>filter==='All' || objective(o,p)===filter ||
+    const shown = entries.filter(({o})=>!o.prize && (filter==='All' || objective(o,p)===filter ||
       (filter==='Recruit' && o.type==='habitat') ||
       (filter==='Services' && ['market','well','windmill'].includes(o.type)) ||
-      (filter==='Growth' && ['statStone','learnStone','chest'].includes(o.type)));
+      (filter==='Growth' && ['statStone','learnStone','chest'].includes(o.type))));
     for (const {o,eta,lower,guarded} of shown) {
       const [name,art] = siteInfo(o,lower,app);
       const layer = lower ? 'Underground' : 'Surface';
@@ -133,6 +137,18 @@ export async function openJournal(app:App) {
   }
   if (hero) tools.append(h('small','route-hint',hero.name+' · Route preview'));
   render('All');
+  const prize=s.objects.find(o=>o.prize);
+  if(prize?.prize) {
+    const sea=s.map.terrain[prize.y*s.map.w+prize.x]===T_WATER;
+    const region=sea?'At sea':levelAt(s.map,prize.y)?'Underground':'Surface';
+    const row=h('button','journal-row race','<img alt="" src="'+treasure+'">');
+    const info=h('span');
+    info.append(h('b','','Treasure race '+prize.prize+'/3 · '+region),
+      h('small','','First to arrive · '+prizeLabel[prize.prize]));
+    row.append(info,h('span','journal-eta','Locate →'));
+    row.onclick=()=>select(prize);
+    box.append(row);
+  }
   box.append(head,board,tools,results);
   const site = await dialog<MapObj|ChronicleEntry|undefined>({title:'Expedition journal',body:box,wide:true,
     escape:undefined,buttons:[{label:'Close',value:undefined,primary:true}],onOpen:done=>{select=done;}});

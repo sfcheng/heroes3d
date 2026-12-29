@@ -23,6 +23,7 @@ import { paintBeacon } from './mapPreview';
 import { armyRow, bindDetails, costHtml, dialog, h, hex, movement, resIcon, uiRoot } from './dom';
 
 import { openJournal } from './journal';
+import { prizeLabel } from '../game/hunt';
 import { MINE_NAMES } from '../game/atlas';
 import { atlas } from './atlas';
 
@@ -86,7 +87,7 @@ function describeTile(app: App, x: number, y: number): string | HTMLElement | nu
       return `<b>${quantityWord(o.count!)} ${c.plural}</b><br>Threat: ${threat(ratio)}`;
     }
     case 'resource': return `<b>${RES_NAMES[o.res!]}</b>`;
-    case 'chest': return '<b>Treasure Chest</b><br>Gold or experience';
+    case 'chest': return (o.prize?'<b>Treasure race '+o.prize+'/3</b><br>'+prizeLabel[o.prize]:'<b>Treasure Chest</b>')+'<br>Gold or experience';
     case 'mine': {
       const owner = (o.owner ?? -1) >= 0 ? s.players[o.owner!].name : 'Unclaimed';
       const res = o.res!;
@@ -197,7 +198,7 @@ export class Hud {
     replay.setAttribute('aria-keyshortcuts', 'V');
     replay.setAttribute('aria-label', 'Replay visible enemy movement');
     replay.onclick = () => void app.replayEnemyMoves();
-    const journal = h('button','btn small','Journal');
+    const journal = this.buttons.journal = h('button','btn small','Journal');
     journal.setAttribute('aria-keyshortcuts','J');
     journal.title='Expedition journal (J)';
     journal.onclick=()=>void openJournal(app);
@@ -443,7 +444,7 @@ export class Hud {
       hero.move < 70 || app.route ? 'Press E to end the day. Your route carries over.' :
       town && !g.stats.built ? 'Press T to visit your town. Open the hall to build.' :
       town && !g.stats.recruited && g.recruitmentPlan(town).total > 0 ? 'Open a dwelling in town to recruit troops.' :
-      hero.move === maxMove(hero) ? 'Click a chest or a road to plan your first move.' :
+      hero.move === maxMove(hero) ? 'Click a road to travel. Press J for expeditions.' :
       'Hold right-click on a creature to check its threat.';
     this.tip.append(bar,h('span','',text));
   }
@@ -455,6 +456,7 @@ export class Hud {
     this.el.inert = app.busy;
     this.buttons.layer.hidden=s.map.levels!==2;
     const replay = this.buttons.replay;
+    this.buttons.journal.textContent=s.objects.some(o=>o.prize)?'♦ Journal':'Journal';
     replay.disabled = !s.lastEnemyMoves?.length;
     replay.title = replay.disabled ? 'No enemy movement seen last turn' : 'Replay enemy movement from last turn (V)';
     this.buttons.layer.textContent=app.adv.level ? 'Depths ⇅' : 'Surface ⇅';
@@ -589,6 +591,17 @@ export class Hud {
     }
     const color = (owner: number | undefined) => hex((owner ?? -1) >= 0 ? s.players[owner!].color : NEUTRAL_COLOR);
     for (const o of s.objects) {
+      if(o.prize) {
+        c.save();
+        c.translate((o.x+.5)*k,(o.y+.5)*k);
+        c.rotate(Math.PI/4);
+        c.fillStyle='#ffda54';
+        c.strokeStyle='#431e09';
+        c.lineWidth=2;
+        c.fillRect(-4,-4,8,8);
+        c.strokeRect(-4,-4,8,8);
+        c.restore();
+      }
       if (o.type==='beacon') paintBeacon(c,(o.x+.5)*k,(o.y+.5)*k,5.6,o.owner!<0?'#ffcf62':color(o.owner));
       if (ex[o.y*w+o.x] && (o.type==='market'||o.type==='habitat'||o.type==='door')) {
         c.fillStyle=o.type==='market'?'#ffda62':o.type==='habitat'?'#99ef8b':o.doorMode==='both'?'#4cffff':'#ff964c';

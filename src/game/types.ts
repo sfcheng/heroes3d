@@ -120,6 +120,7 @@ export interface MapObj {
   /** A neutral warband's remaining companions. Empty when only the leader survives. */
   escort?: Stack[];
   beacon?: number;
+  prize?: 1 | 2 | 3;
   id: number;
   type: ObjType;
   x: number;

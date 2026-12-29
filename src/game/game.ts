@@ -11,6 +11,7 @@ import { deliverCaravans } from './caravans';
 import { chronicle } from './chronicle';
 import { MINE_NAMES } from './atlas';
 import { beaconName, TRIBUTE, updateDominion } from './beacons';
+import { awardPrize, markPrize, prizeLabel } from './hunt';
 import type { BattleResult, BattleSetup } from './combat';
 import { autoResolve } from './combatAI';
 import { generateMap, type Scenario } from './mapgen';
@@ -185,7 +186,14 @@ export class Game {
       g.reveal(p.id, pos.x, pos.y - 1, VISION + 2);
       for (const o of s.objects) if (o.type === 'beacon') g.reveal(p.id, o.x, o.y, 2);
     });
+    g.advanceHunt();
     return g;
+  }
+
+  private advanceHunt(previous?:MapObj) {
+    const next=markPrize(this.state,previous);
+    if(next) for(const p of this.state.players) this.reveal(p.id,next.x,next.y,2);
+    return next;
   }
 
   // ---------- lookups ----------
@@ -604,9 +612,17 @@ export class Game {
         this.removeObj(obj);
         break;
       case 'chest': {
+        if(!s.objects.includes(obj)) return;
         const gold = obj.amount!,
           xp = gold - 500;
         this.removeObj(obj);
+        if(obj.prize) {
+          awardPrize(s,hero,obj.prize);
+          const title='Treasure race '+obj.prize+'/3 · '+playerColorName(p);
+          const next=this.advanceHunt(obj);
+          chronicle(s,'contract',obj,title,prizeLabel[obj.prize]);
+          this.hooks.toast?.(title+' · '+prizeLabel[obj.prize]+(next?' · Next [J]':''));
+        }
         let choice: 'gold' | 'xp' = p.res.gold < 6000 ? 'gold' : 'xp';
         if (this.isHuman(hero.owner) && this.hooks.chest) choice = await this.hooks.chest(hero, gold, xp);
         if (choice === 'gold') {

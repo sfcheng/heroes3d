@@ -18,6 +18,7 @@ import { arenaBattle, armyRetained, dailyMatch, exhibition, modes } from '../src
 import { BattleLedger } from '../src/game/ledger';
 import { chronicle, HISTORY_LIMIT } from '../src/game/chronicle';
 import { unitHp } from '../src/game/combat';
+import { T_WATER, levelAt } from '../src/game/types';
 
 function encounter() {
   const g = Game.create({seed: 7, difficulty: 1});
@@ -369,3 +370,34 @@ for(const scenario of MAPS) {
   }
 }
 console.log('Starting castles · every scenario, alternate seat, stable geography and save passed');
+
+for(const scenario of MAPS) {
+  const g=Game.create({scenario,difficulty:1}),s=g.state,m=s.map;
+  g.hooks.chest=async ()=>'gold';
+  for(const stage of [1,2,3]) {
+    const prize=s.objects.find(o=>o.prize);
+    assert(prize && prize.prize===stage,m.name);
+    const index=prize.y*m.w+prize.x;
+    assert(s.players.every(p=>p.explored[index]));
+    assert.equal(m.terrain[index]===T_WATER,stage===2 && !!m.levels);
+    assert.equal(!!levelAt(m,prize.y),stage===3 && m.levels===2);
+    assert.equal(decodeSave(encodeSave(s,null))?.state.objects.find(o=>o.prize)?.prize,stage);
+    const hero=g.heroesOf(stage===2?1:0)[0],p=s.players[hero.owner];
+    const {wood,ore,gems}=p.res,{atk,def}=hero;
+    // Simulate the guards already defeated. Sail the last step for real.
+    s.objects=s.objects.filter(o=>o.type!=='monster' || Math.hypot(o.x-prize.x,o.y-prize.y)>2);
+    if(m.terrain[index]===T_WATER) {
+      hero.x=prize.x-1;
+      hero.y=prize.y;
+      await g.moveHero(hero,g.path(hero,prize.x,prize.y)!);
+      assert.equal(hero.x,prize.x-1);
+    } else await g.interact(hero,prize);
+    assert(!s.objects.includes(prize));
+    await g.interact(hero,prize);
+    if(stage===1) assert.deepEqual([p.res.wood,p.res.ore],[wood+6,ore+6]);
+    if(stage===2) assert.equal(p.res.gems,gems+2);
+    if(stage===3) assert.deepEqual([hero.atk,hero.def],[atk+1,def+1]);
+  }
+  assert(!s.objects.some(o=>o.prize));
+}
+console.log('Treasure race · public stages, sea pickup, AI rewards, saves and final prize passed');

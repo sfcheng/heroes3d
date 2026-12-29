@@ -276,7 +276,7 @@ function valid(s: GameState) {
       case 'statStone':
         return known(STAT_NAMES, o.stat);
       case 'chest':
-        return integer(o.amount, 1);
+        return integer(o.amount, 1) && (o.prize === undefined || integer(o.prize,1,3));
       case 'windmill':
         return integer(o.week, -1);
       case 'learnStone':
@@ -288,6 +288,7 @@ function valid(s: GameState) {
   });
   if (!validObjects) return false;
   const {sites, leader} = dominion(s);
+  if (s.objects.filter(o=>o.prize !== undefined).length > 1 || s.objects.some(o=>o.prize !== undefined && o.type !== 'chest')) return false;
   if (sites.length && (![3,5].includes(sites.length) || new Set(sites.map(o => o.beacon)).size !== sites.length)) return false;
   if (s.dominion !== undefined && (!s.dominion || !leader || s.dominion.owner !== leader.id ||
       !integer(s.dominion.days,0,HOLD_DAYS-1))) return false;

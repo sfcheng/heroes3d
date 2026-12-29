@@ -3,6 +3,8 @@
 .journal header small,.journal-tools small {margin-left:auto;font:13px system-ui;color:#d4c6ad}
 .journal .contracts,.discoveries {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
 .journal button {cursor:pointer}
+.journal .race {width:100%;margin-bottom:14px;border-color:#be9143;background:linear-gradient(110deg,#462d14,#211a13);color:#ffe39d}
+.journal .race small {color:#f4e5c7;font-size:14px}
 .journal button:is(:hover,:focus-visible,[aria-pressed=true]) {border-color:#ffd779;background-color:#4f3821}
 .contract,.journal-row {display:flex;align-items:center;gap:10px;padding:10px;text-align:left;border-radius:5px;border:1px solid #705537;color:#f8ead0;background:#1d160f;font:14px system-ui}
 .contract {background:linear-gradient(115deg,#d7923622,transparent),#211c16}

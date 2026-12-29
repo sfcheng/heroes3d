@@ -51,7 +51,7 @@ export function landmarks(s:GameState,owner:number,level:number) {
       case 'statStone':add('Treasures','✦','+1 '+STAT_NAMES[o.stat!]);break;
       case 'learnStone':add('Treasures','✦','Learning Stone');break;
       case 'well':add('Treasures','✧','Magic Well');break;
-      case 'chest':add('Treasures','♦','Treasure Chest');break;
+      case 'chest':add('Treasures','♦',o.prize?'Treasure race '+o.prize+'/3':'Treasure Chest');break;
       case 'door':add('Travel','◉',o.doorMode==='both' ? 'Two-way door' : o.doorMode==='exit'?'Door exit':'Door entrance',o.doorMode!=='exit');break;
     }
   }

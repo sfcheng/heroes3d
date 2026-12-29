@@ -269,5 +269,27 @@ export function voyageMap(r: Rng, difficulty: number, scenario: Extract<Scenario
       if(slot<=3 || slot===9) guard(x+1,y,layer ? 4200 : 2200);
     }
   }
+  // Wreckage along shipping lanes. Keep the entire approach clear of berths,
+  // narrow straits and landing tiles, without consuming the scenario RNG.
+  const ports=terrain.slice(0,w*w).flatMap((t,i)=>t===T_PORT?[point(i%w,Math.floor(i/w))]:[]);
+  const wrecks:Point[]=[];
+  for(const port of ports) {
+    let best:Point|undefined, score=Infinity;
+    for(let y=Math.max(3,port.y-14);y<=Math.min(w-4,port.y+14);y++)
+      for(let x=Math.max(3,port.x-14);x<=Math.min(w-4,port.x+14);x++) {
+        const distance=Math.hypot(x-port.x,y-port.y);
+        const rank=Math.abs(distance-9)+Math.hypot(x-mid,y-mid)*.08;
+        if(rank>=score || ports.some(p=>Math.hypot(x-p.x,y-p.y)<6) ||
+          wrecks.some(p=>Math.hypot(x-p.x,y-p.y)<12)) continue;
+        let open=true;
+        for(let j=y-2;j<=y+2;j++) for(let i=x-2;i<=x+2;i++)
+          if(terrain[at(i,j)]!==T_WATER || decor[at(i,j)]) open=false;
+        if(open) { best=point(x,y); score=rank; }
+      }
+    if(best) {
+      wrecks.push(best);
+      objects.push({...best,type:'chest',amount:1500});
+    }
+  }
   return {map,towns,objects};
 }

@@ -3784,6 +3784,37 @@ function treasureGlint() {
 }
 let chestTemplate: THREE.Group | undefined;
 let glintMaterial: THREE.SpriteMaterial | undefined;
+export function mapTreasure(sea:boolean,marked:boolean) {
+  const chest=chestModel();
+  if(!sea && !marked) return chest;
+  const root=new THREE.Group();
+  root.add(chest);
+  if(sea) {
+    for(let i=-2;i<=2;i++) root.add(put(box(1.04-.04*Math.abs(i),.13,.17,i%2?0x99623a:0x76401e),0,.11,i*.176));
+    for(const x of [-.38,.38]) root.add(put(box(.046,.18,.90,0xd9ad67),x,.11,0));
+    chest.position.y=.18;
+  }
+  const gem=new THREE.Group();
+  if(marked) {
+    root.add(gem);
+    for(const sign of [-1,1]) {
+      gem.add(put(cyl(0,.145,.21,0xffdc55,5,{emissive:0xc46606}),0,sign*.105,0,sign<0?Math.PI:0));
+    }
+  }
+  root.userData.anim=(t:number)=>{
+    chest.userData.anim(t);
+    if(sea) {
+      root.rotation.z=.065*Math.sin(t*1.7+root.position.x);
+      root.rotation.x=.055*Math.cos(t*2+root.position.z);
+    }
+    if(marked) {
+      gem.position.y=chest.position.y+.94+.07*Math.sin(3*t);
+      gem.rotation.y=t;
+    }
+  };
+  return root;
+}
+
 export function chestModel(open = false): THREE.Object3D {
   const out = new THREE.Group();
   if (!open && !chestTemplate) {
