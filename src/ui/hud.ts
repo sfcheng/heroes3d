@@ -5,7 +5,8 @@ import { FACTION_NAMES, levelAt, playerColorName, terrainInk, T_CAVERN, T_STAIRS
 import { scoutingReport, scoutWarband } from './scouting';
 import { guardName, monsterPower } from '../game/warbands';
 import { mapAction } from './adventureCursors';
-import { doorLabel, habitats, habitatGrowth } from '../game/sites';
+import { doorLabel, habitats, habitatGrowth, shrineRestriction } from '../game/sites';
+import { GUILD_RANKS, SCHOOLS, SPELLS, spellDesc } from '../data/spells';
 import { DOOR_COST } from '../game/path';
 import { CREATURES } from '../data/creatures';
 import { ARTIFACTS, HEROES } from '../data/heroes';
@@ -106,6 +107,13 @@ function describeTile(app: App, x: number, y: number): string | HTMLElement | nu
     }
     case 'learnStone': return `<b>Learning Stone</b><br>+1000 experience${sel?.visited.includes(o.id) ? '<br><i>Already visited</i>' : ''}`;
     case 'well': return '<b>Magic Well</b><br>Restores all mana';
+    case 'shrine': {
+      const spell=SPELLS[o.spell!], reason=sel && shrineRestriction(sel,spell.id);
+      return '<div class="mine-tip">'+spellIcon(spell.id)+'<div><b>'+spell.name+'</b><br>'+
+        SCHOOLS[spell.school]+' Shrine '+GUILD_RANKS[spell.level-1]+' · '+spell.mana+' mana<br>'+
+        '<small>'+spellDesc(spell,sel?heroStat(sel,'sp'):0,sel?.skills)+'</small><br>'+
+        (reason||'Visit to learn')+'</div></div>';
+    }
     case 'windmill': return `<b>${levelAt(s.map,y) ? 'Foundry' : 'Windmill'}</b><br>Free resources every week${o.week === weekOf(s.day) ? '<br><i>Already visited this week</i>' : ''}`;
   }
 }
@@ -314,6 +322,7 @@ export class Hud {
       else if (object) {
         const labels = {
           beacon: beaconName(object),
+          shrine:'Shrine · '+SPELLS[object.spell!]?.name,
           market:'Marketplace', habitat:habitats[object.creature!], door:doorLabel(object),
           resource: RES_NAMES[object.res!], chest: 'Treasure Chest', windmill: levelAt(g.state.map,y) ? 'Foundry' : 'Windmill',
           artifact: ARTIFACTS[object.artifact!]?.name, mine: MINE_NAMES[object.res!],
@@ -603,8 +612,8 @@ export class Hud {
         c.restore();
       }
       if (o.type==='beacon') paintBeacon(c,(o.x+.5)*k,(o.y+.5)*k,5.6,o.owner!<0?'#ffcf62':color(o.owner));
-      if (ex[o.y*w+o.x] && (o.type==='market'||o.type==='habitat'||o.type==='door')) {
-        c.fillStyle=o.type==='market'?'#ffda62':o.type==='habitat'?'#99ef8b':o.doorMode==='both'?'#4cffff':'#ff964c';
+      if (ex[o.y*w+o.x] && (o.type==='market'||o.type==='habitat'||o.type==='door'||o.type==='shrine')) {
+        c.fillStyle=o.type==='shrine'?'#dfa1ff':o.type==='market'?'#ffda62':o.type==='habitat'?'#99ef8b':o.doorMode==='both'?'#4cffff':'#ff964c';
         const px=(o.x+.5)*k,py=(o.y+.5)*k;
         c.strokeStyle='#171623';
         c.lineWidth=1;

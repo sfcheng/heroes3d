@@ -1,5 +1,7 @@
 import { fortificationLevel, HERO_COST, HERO_LIMIT } from '../data/buildings';
 import { townWatch } from './watch';
+import { shrineRestriction } from './sites';
+import { SPELLS } from '../data/spells';
 import { fillCaravan, freight, sendCaravan } from './caravans';
 import { objective, completed } from './expeditions';
 import { pick } from '../core/util';
@@ -144,6 +146,7 @@ function pickTarget(g: Game, p: Player, h: Hero): Target | null {
       case 'monster': v = o.escort ? 2400 : 1200; break;
       case 'statStone': v = h.visited.includes(o.id) ? 0 : 1500; break;
       case 'learnStone': v = h.visited.includes(o.id) ? 0 : 1500; break;
+      case 'shrine': v=shrineRestriction(h,o.spell!) ? 0 : 1400+600*SPELLS[o.spell!].level; break;
       case 'well': v = h.mana < maxMana(h) / 2 ? 400 : 0; break;
       case 'windmill': v = o.week === weekOf(s.day) ? 0 : 600; break;
       case 'habitat': v = Math.min(1950,g.wildLimit(h,o)*CREATURES[o.creature!].power); break;

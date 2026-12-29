@@ -35,7 +35,8 @@ import { contactSound, strikeSound, type StrikeSound } from '../ui/strikeSounds'
 import { bindDetails, confirmDialog, dialog, h, hex, inspectCreature, uiRoot } from '../ui/dom';
 import { inspectOnHold } from '../ui/dialog';
 import { disposeSprite, floatText, OrbitCam, textSprite, type Engine, type View } from './engine';
-import { siegeCart, moatBanks, siegeSection, BAKED_MATERIAL, heroSpec, mat, Rig, rockGeometry, treeGeometry } from './models';
+import { siegeCart, moatBanks, BAKED_MATERIAL, heroSpec, mat, Rig, rockGeometry, treeGeometry } from './models';
+import { rampart } from './rampart';
 import { groundMaterial, repeatUVs } from './textures';
 import { caveMaterial } from './caveMaterial';
 import { foliage, leaves } from './foliage';
@@ -105,6 +106,8 @@ export class CombatScreen implements View {
   private cursor = 'default';
   private auto = false;
   private ramparts: THREE.Mesh[] = [];
+  private defenses: ReturnType<typeof rampart>[] = [];
+  private catapult?: ReturnType<typeof siegeCart>;
   private siegeProps: THREE.Mesh[] = [];
   private tide = {value:0};
   private fieldMaterial: THREE.Material;
@@ -259,18 +262,18 @@ export class CombatScreen implements View {
       this.siegeProps.push(deck);
     } else if (cavern) caveArena(this.scene,CW,CH);
     else this.dress(setup.town, meadow);
-    this.ramparts = this.c.walls.map((_, section) => {
-      const wall = siegeSection(section === GATE, this.c.fort, this.colors[1],
-        this.c.hasTower(section));
+    this.defenses = this.c.wallCapacity.map((capacity,section)=>
+      rampart(section===GATE,this.c.fort,this.colors[1],this.c.hasTower(section),capacity));
+    this.ramparts = this.defenses.map(({body:wall}, section) => {
       wall.position.set(WALL + 0.5, 0, section * 2 + 1);
       this.scene.add(wall);
       return wall;
     });
     if (setup.town) {
-      const cart = siegeCart(this.colors[0]);
+      const {cart,arm} = this.catapult = siegeCart(this.colors[0]);
       cart.position.set(-1.28,0,7.4);
       cart.rotation.y = 0.31;
-      this.siegeProps.push(cart);
+      this.siegeProps.push(cart,arm);
       this.scene.add(cart);
     }
     if (this.c.fort >= 2) {
@@ -1083,7 +1086,8 @@ export class CombatScreen implements View {
       const section = this.hover.y >> 1;
       const name = this.c.hasTower(section) ? 'Tower' : section === GATE ? 'Gate' : 'Wall';
       const hits = this.c.walls[section];
-      this.infoEl.innerHTML = `<b>${name} · ${hits} hit${hits === 1 ? '' : 's'}</b><br>◎ ${section === this.c.siegeTarget ? 'Targeted' : 'Target bombardment'}`;
+      const capacity=this.c.wallCapacity[section];
+      this.infoEl.innerHTML = `<b>${name} · ${hits}/${capacity}</b> <span style="color:#efbd69">${'◆'.repeat(hits)}${'◇'.repeat(capacity-hits)}</span><br>◎ ${section === this.c.siegeTarget ? 'Targeted' : 'Target bombardment'}`;
       this.infoEl.style.display = 'block';
       return;
     }
@@ -1288,26 +1292,43 @@ export class CombatScreen implements View {
           break;
         case 'bombard': {
           const wall = this.ramparts[e.section];
-          const at = wall.position.clone().setY(0.7);
-          const height = wall.scale.y;
-          const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.19,1),mat(0x594d40));
-          const from = new THREE.Vector3(-1.96,0.91,7.62);
+          const {arm,cart,load}=this.catapult!;
+          const capacity=this.c.wallCapacity[e.section];
+          const at=wall.position.clone().setY(.42+.54*e.remaining/capacity);
+          at.x-=.2;
+          at.z+=e.remaining===capacity-1 ? -.13 : .24;
+          const yaw=Math.atan2(cart.position.z-at.z,at.x-cart.position.x), start=cart.rotation.y;
+          this.sound('rock',cart.position,.83);
+          await this.engine.tween(.29,k=>{
+            cart.rotation.y=lerp(start,yaw,1-(1-k)**3);
+            arm.rotation.z=.48-1.64*k**3;
+          });
+          const from=load.getWorldPosition(new THREE.Vector3());
+          load.visible=false;
+          const stone=new THREE.Mesh(new THREE.DodecahedronGeometry(.215,1),mat(0x615348));
+          stone.castShadow=true;
+          stone.position.copy(from);
           this.scene.add(stone);
-          this.sound('rock',from,0.85);
-          await this.engine.tween(0.58,k => {
+          const travel=from.distanceTo(at)*.072;
+          await this.engine.tween(travel,k=>{
+            arm.rotation.z=-1.16-.39*Math.sin(k*15)*Math.exp(-k*5);
             stone.position.lerpVectors(from,at,k);
-            stone.position.y += 9*k*(1-k);
-            stone.rotation.z = -7*k;
+            stone.position.y+=15*travel*travel*k*(1-k);
+            stone.rotation.set(3*k,0,-8*k);
           });
           this.scene.remove(stone);
           stone.geometry.dispose();
-          this.sound('boom',at,0.8);
-          this.fx.landing(at.clone().setY(0.1),2);
-          await this.engine.tween(0.38,k => {
-            wall.rotation.z = Math.sin(24*k)*(1-k)*0.09;
-            if (e.broken) wall.scale.y = height * (1 - 0.96*k*k);
+          this.sound('boom',at,e.broken?1:.76,{pitch:e.broken ? .82 : 1.08});
+          this.sound('rock',at,.67,{delay:.13,pitch:.74});
+          this.fx.bombard(at,e.broken,e.section===GATE || !this.c.fort);
+          const collapse=this.defenses[e.section].strike(e.remaining);
+          floatText(this.engine,this.scene,e.broken?'Breach!':e.remaining+' / '+capacity,
+            at.clone().setY(1.47),e.broken?'#ffb561':'#fff2c6',.5);
+          await this.engine.tween(e.broken?1.12:.84,k=>{
+            collapse(k);
+            arm.rotation.z=lerp(-1.16,.48,k*k*(3-2*k));
           });
-          if (!e.broken) wall.scale.y = 0.8;
+          load.visible=true;
           break;
         }
         case 'tower': {

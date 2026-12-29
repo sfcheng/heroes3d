@@ -829,11 +829,31 @@ async function checkSieges() {
   const u = c.units[0];
   assert(!c.fits(WALL - 1, 4, u), 'footprint crosses closed gate');
   const events: CEvent[] = [];
-  for (let i = 0; i < 60 && c.walls[GATE]; i++) {
+  for (let i = 0; i < 120 && c.walls[GATE]; i++) {
     const a = c.next(events);
     if (a?.kind === 'unit') c.defend(a.unit);
   }
   assert(c.fits(WALL - 1, 4, u) && events.some(e => e.t === 'tower'), 'siege did not progress');
+  for(const fortification of [0,1,2,3]) {
+    const siege=new Combat({...setup,fortification},{s:123});
+    const target=fortification>=2 ? 0 : 1;
+    siege.siegeTarget=target;
+    const hits=siege.walls[target];
+    assert(hits>=2 && siege.walls[GATE]>=2,'single-shot wall');
+    let landed=0;
+    for(let i=0;i<180 && siege.walls[target];i++) {
+      const volley:CEvent[]=[];
+      const actor=siege.next(volley);
+      if(actor?.kind==='unit') siege.defend(actor.unit);
+      for(const e of volley) if(e.t==='bombard') {
+        landed++;
+        assert(e.section===target && e.remaining===hits-landed && e.broken===(landed===hits),'siege durability');
+        assert(siege.blocked(WALL,target*2,siege.units[0])===!e.broken,'premature breach');
+        if(fortification>=2) assert(siege.hasTower(target)===!e.broken,'tower stopped early');
+      }
+    }
+    assert(landed===hits && siege.siegeTarget===GATE,'failed to retarget after breach');
+  }
   const duel = new Combat({ ...setup, town: false, att: {...side(0), army: side(0).army.slice(0,1)},
     def: {...side(1), army: side(1).army.slice(0,1)} }, g.state.rng);
   duel.obstacles.clear();

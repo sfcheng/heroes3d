@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { Game } from '../src/game/game';
 import { MAPS } from '../src/game/mapgen';
-import { DOOR_COST, tilePassable } from '../src/game/path';
+import { DOOR_COST, flood, tilePassable } from '../src/game/path';
+import { SPELLS } from '../src/data/spells';
 import { habitatGrowth, habitats } from '../src/game/sites';
 import { decodeSave, encodeSave } from '../src/game/saves';
 import { surroundings } from '../src/game/soundscape';
@@ -18,6 +19,14 @@ for (const scenario of MAPS) {
     s = g.state,
     { w } = s.map;
   const sites = s.objects.filter(isSite);
+  const shrines=s.objects.filter(o=>o.type==='shrine');
+  assert(shrines.length>=s.players.length+2,scenario.name);
+  assert.equal(new Set(shrines.map(o=>o.spell)).size,shrines.length,scenario.name);
+  const routes=flood({...s,objects:s.objects.filter(o=>o.type!=='monster')},s.heroes[0]);
+  for(const o of shrines) {
+    assert(Number.isFinite(routes.cost[o.y*w+o.x]),scenario.name+' inaccessible shrine '+o.spell);
+    assert(SPELLS[o.spell!]);
+  }
   const facilities = sites.filter((o) => o.type !== 'door');
   assert.equal(facilities.length, 3 * s.players.length, scenario.name);
   assert.equal(sites.length, facilities.length + 4, scenario.name);
@@ -42,6 +51,31 @@ for (const scenario of MAPS) {
 }
 assert.deepEqual(kinds, new Set(Object.keys(habitats)));
 
+{
+  const g=Game.create({scenario:MAPS[0],difficulty:1}),s=g.state;
+  const shrine=s.objects.find(o=>o.type==='shrine' && SPELLS[o.spell!].level===4)!;
+  for(const h of s.heroes) {
+    s.current=h.owner;
+    h.skills.spellWisdom=2;
+    await g.interact(h,shrine);
+    assert(!h.spells.includes(shrine.spell!));
+    h.x=shrine.x+(h.owner===0?-1:1);
+    h.y=shrine.y;
+    h.skills.spellWisdom=1;
+    await g.interact(h,shrine);
+    assert(!h.spells.includes(shrine.spell!));
+    h.skills.spellWisdom=2;
+    await g.moveHero(h,g.path(h,shrine.x,shrine.y)!);
+    assert(h.spells.includes(shrine.spell!));
+    await g.interact(h,shrine);
+    assert.equal(h.spells.filter(id=>id===shrine.spell).length,1);
+  }
+  s.current=0;
+  const saved=decodeSave(encodeSave(s,null))!;
+  assert(saved.state.heroes.every(h=>h.spells.includes(shrine.spell!)));
+  shrine.spell='invalid';
+  assert(!decodeSave(encodeSave(s,null)));
+}
 const create = () => Game.create({ scenario: MAPS[0], difficulty: 1 });
 {
   const g = create(),

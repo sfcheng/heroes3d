@@ -38,7 +38,7 @@ import {
 } from './models';
 import { caveTextures, groundMaterial } from './textures';
 import { TownModel } from './factionTowns';
-import { beaconModel, dimensionDoor, habitatModel, marketModel } from './adventureSites';
+import { beaconModel, dimensionDoor, habitatModel, marketModel, shrineModel } from './adventureSites';
 import { field, hash } from '../core/noise';
 import { caveLighting, roadCoverage } from './landscape';
 import { caveMaterial } from './caveMaterial';
@@ -604,6 +604,7 @@ export class AdventureView implements View {
         return { obj: statStoneModel(o.stat!) };
       case 'learnStone':
         return { obj: learnStoneModel() };
+      case 'shrine': return { obj: shrineModel(o.spell!) };
       case 'well':
         return { obj: wellModel() };
       case 'windmill':
@@ -679,7 +680,7 @@ export class AdventureView implements View {
       const key = `o${o.id}`;
       seen.add(key);
       const signature = o.type === 'beacon' ? 'beacon-'+o.owner : o.type === 'mine' ? `mine-${o.res}`
-        : o.type==='monster' ? 'monster-'+o.creature : o.prize ? 'prize' : o.type;
+        : o.type==='shrine' ? 'shrine-'+o.spell : o.type==='monster' ? 'monster-'+o.creature : o.prize ? 'prize' : o.type;
       const node = this.ensure(key, signature, o.x, o.y, () => this.makeObject(o));
       node.obj.position.copy(this.tilePos(o.x, o.y));
       if (o.type === 'mine') {

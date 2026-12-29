@@ -110,6 +110,7 @@ export type ObjType =
   | 'artifact'
   | 'statStone'
   | 'learnStone'
+  | 'shrine'
   | 'well'
   | 'market'
   | 'habitat'
@@ -121,6 +122,7 @@ export interface MapObj {
   escort?: Stack[];
   beacon?: number;
   prize?: 1 | 2 | 3;
+  spell?: string;
   id: number;
   type: ObjType;
   x: number;

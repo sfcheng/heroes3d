@@ -63,6 +63,14 @@ In **Tideglass**, four outer beacons sit beside surface mines and a fifth lies b
 
 In new games of either mode, warbands with mixed troops guard selected artifacts, gold mines and beacons. Right-click the guard to scout its army. A defeated warband awards either 1,000 gold or rescued troops from the victor’s faction. Surviving guards keep their losses between fights.
 
+### Siege bombardment
+
+Select a wall, gate or tower to aim the automatic catapult. A palisade takes two hits, Fort and Citadel walls three, and Castle walls four. Towers withstand three hits and fall on the fourth. Gates take two hits, or three at a Castle. A section stays blocked until the final impact. Surviving towers continue firing.
+
+### Wilderness spell shrines
+
+Look for a floating book and a purple minimap marker. Hold right-click to inspect the spell and its Wisdom requirement. Visit to learn it permanently for free. Every hero can learn the same lesson, including rivals. Use **Journal → Growth** to revisit a shrine after gaining Wisdom. Known spells are hidden there for the selected hero.
+
 ### Twelve-town campaigns
 
 Four players compete for eight independent towns. Pale towers in the map preview mark neutral garrisons. Coastal markets offer trade, while underground forts protect mage guilds. Each town starts with one week of recruits and begins accumulating more after capture.
@@ -195,7 +203,7 @@ Existing saves keep their original routes and sites with updated rendering. Star
 
 ## Saves
 
-The game autosaves after each completed day. Quick save and Save and quit also update the current checkpoint. **Load Game** lists up to two earlier automatic checkpoints when storage allows. **Continue** falls back to a valid backup if the current checkpoint is damaged.
+When you end your turn, the game autosaves before any opponent moves. Loading that checkpoint returns control to you on the same day. Quick save and Save and quit also update the current checkpoint. **Load Game** lists up to two earlier automatic checkpoints when storage allows. **Continue** falls back to a valid backup if the current checkpoint is damaged.
 
 Named slots, preferences and fastest victories live in the current browser profile and site origin. To move a campaign or keep an independent backup, use **Save game → Download file** and later **Load Game → Load file**. Browsing and exporting existing saves works without initializing the 3D renderer. The JSON file contains the campaign, selected hero and route destinations. Older version 1 saves start tracking totals on the day they resume.
 

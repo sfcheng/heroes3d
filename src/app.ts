@@ -640,6 +640,8 @@ export class App {
 
   async endTurn() {
     if (this.busy || this.inTown) return;
+    // Keep the last playable human position, even if the AI ends the campaign.
+    this.save();
     this.engine.canvas.style.cursor = mapCursors.move.css;
     this.busy = true;
     this.planned = null;
@@ -653,13 +655,9 @@ export class App {
       this.hud.banner(null);
     }
     if (await this.checkOver()) return;
-    this.save();
     const d = dateOf(this.game.state.day);
     this.hud.log(`Month ${d.month}, week ${d.week}, day ${d.day} dawns.`);
-    if (d.day === 1) {
-      await weekReport(this, d.month, d.week);
-      this.save();
-    }
+    if (d.day === 1) await weekReport(this, d.month, d.week);
     this.select(this.hero ?? this.game.activeHeroesOf(0)[0] ?? null);
   }
 

@@ -288,6 +288,18 @@ export class CombatEffects extends THREE.Group {
     );
   }
 
+  bombard(at: Vec, broken: boolean, timber: boolean) {
+    this.flash(at,0xffc98b,.74,.12);
+    this.sparks(at,timber?0xffae53:0xffda96,broken?46:23,1.35,.42);
+    for(let i=0;i<(broken?16:7);i++) {
+      const a=i*2.4;
+      const base=i<6 ? at : floor(at);
+      const spread=broken ? 1.34 : .8;
+      this.cloud('ash',k=>offset(base,spread*Math.cos(a)*ease(k),.12+k*(.55+.3*Math.cos(a*3)),
+        spread*Math.sin(a)*ease(k)),broken?1.46:.88,broken ? .92 : .6,i<6?0:.19+i*.023);
+    }
+  }
+
   landing(at: Vec, size: number) {
     for (let i = 0; i < 6; i++) {
       const a = (tau * i) / 6;

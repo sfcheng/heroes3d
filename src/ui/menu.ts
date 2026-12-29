@@ -241,7 +241,7 @@ export function showSetup(
 
 /** In-game menu. */
 export async function showGameMenu(app: App) {
-  const body = h('div', '', '<p class="muted">Autosaves after each turn.</p>');
+  const body = h('div', '', '<p class="muted">Autosaves before opponents move.</p>');
   const choice = await dialog<string>({
     title: app.game.state.map.name ?? 'Menu',
     escape: 'resume',

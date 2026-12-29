@@ -349,6 +349,7 @@ small { color: var(--muted); font-size: 12px; }
 .mine-tip { display: flex; gap: 10px; align-items: center; }
 .mine-tip .mine-art { width: 72px; }
 .mine-tip .upgrade-art { width: 44px; }
+.mine-tip .spell-art { width: 56px; height: 56px; flex: none; }
 .mine-art::before { background-image: url('./art/mines.webp'); background-size: 400% 200%; }
 .mine-tip .res { vertical-align: middle; margin-right: 4px; }
 .mine-tip small { color: #d8c9a9; }

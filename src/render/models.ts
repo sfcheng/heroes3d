@@ -4575,11 +4575,16 @@ export function siegeCart(color: number) {
       g.add(put(ball(0.075,gold),x,0.3,s*0.59));
     }
   }
-  g.add(put(box(1.66,0.14,0.18,timber),-0.04,0.96,0,0,0,0.48));
-  g.add(put(cyl(0.27,0.16,0.18,rim,10),-0.73,0.69));
-  g.add(put(ball(0.21,0x625950),-0.73,0.86));
-  g.add(put(box(0.24,0.38,0.36,rim),0.64,1.23));
-  return bake(g);
+  g.add(put(cyl(.11,.11,.99,rim,12),.19,1,0,Math.PI/2));
+  const beam=new THREE.Group();
+  beam.add(put(box(1.66,.14,.18,timber),-.26,0,0));
+  beam.add(put(cyl(.27,.16,.18,rim,10),-.93,.12));
+  beam.add(put(box(.24,.38,.36,rim),.49,0,0));
+  const cart=bake(g), arm=put(bake(beam),.19,1,0,0,0,.48);
+  const load=put(ball(.21,0x625950),-.93,.32,0);
+  arm.add(load);
+  cart.add(arm);
+  return {cart,arm,load};
 }
 
 export function moatBanks() {
@@ -4610,7 +4615,7 @@ export function siegeSection(gate: boolean, tier: number, banner: number, tower:
       if (!gate) group.add(put(cone(0.094,0.19,0xc19362,5,wood),0,height+0.09,z));
     }
     for (const y of [0.24,0.65]) {
-      group.add(put(box(0.26,0.075,1.97,iron),0,y));
+      for(const s of [-1,1]) group.add(put(box(.26,.075,.98,iron),0,y,s*.493));
       for (let i=-4;i<=4;i++) group.add(put(box(0.28,0.034,0.034,0xe4af59),0,y,i*0.21));
     }
     if (gate) for (const z of [-0.9,0.9]) {
@@ -4625,10 +4630,13 @@ export function siegeSection(gate: boolean, tier: number, banner: number, tower:
         group.add(put(box(0.54-row*0.027,0.165,0.394,ashlar[(row*3+i)%4],stone),0,0.086+row*0.17,z));
       }
     }
-    group.add(put(box(0.58,0.085,1.99,trim,stone),0,0.87));
+    for(let i=-2;i<=2;i++) group.add(put(box(.58,.085,.395,trim,stone),0,.87,i*.4));
     for (let i=-2;i<=2;i++) group.add(put(box(0.49,0.21,0.24,ashlar[1],stone),0,1,i*0.4));
     if (tower) {
-      group.add(put(cyl(0.43,0.49,1.52,ashlar[2],12,stone),0,0.76));
+      for(let i=0;i<8;i++) {
+        const r=.49-i*.0075;
+        group.add(put(cyl(r-.009,r,.188,ashlar[i%4],12,stone),0,.095+i*.19));
+      }
       for (const h of [0.23,1.43,1.58]) group.add(put(cyl(0.53,0.51,0.09,trim,12,stone),0,h));
       for (let i=0;i<8;i++) {
         const a = i*Math.PI/4;
@@ -4643,7 +4651,7 @@ export function siegeSection(gate: boolean, tier: number, banner: number, tower:
       }
     }
   }
-  return bake(group);
+  return group;
 }
 
 export { box, cyl, cone, gem, ball, put, oval, sweep, mesh, rock };

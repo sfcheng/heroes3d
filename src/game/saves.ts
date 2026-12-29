@@ -55,7 +55,7 @@ export function writeAutosave(store: SaveStore, raw: string) {
   const previous = store.getItem(AUTO_KEY);
   const [, recent, older] = AUTO_SLOTS;
   const validPrevious = previous && decodeSave(previous);
-  // Saving and quitting immediately after an end turn should not evict a turn.
+  // An unchanged quick save followed by End Turn should not evict a turn.
   if (validPrevious && previous.replace(/,"savedAt":\d+/, '') === raw.replace(/,"savedAt":\d+/, '')) return;
   try {
     store.setItem(AUTO_KEY, raw);
@@ -260,6 +260,7 @@ function valid(s: GameState) {
         return true;
       }
       case 'market': return true;
+      case 'shrine': return known(SPELLS,o.spell);
       case 'habitat': return known(habitats,o.creature) && integer(o.count);
       case 'monster':
         return known(CREATURES, o.creature) && integer(o.count, 1) &&

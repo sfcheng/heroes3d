@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { bake, box, cyl, cone, oval, put, rock, mesh, gem, patch, BRASS, WOOD } from './models';
 import type { MapObj } from '../game/types';
+import { SPELLS } from '../data/spells';
 
 const timber = { tex: 'wood' } as const,
   stone = { tex: 'stone' } as const,
@@ -19,6 +20,44 @@ function ring(
 ) {
   const hoop = mesh(new THREE.TorusGeometry(radius, thickness, 6, 32), color, { tex: 'gold' });
   g.add(put(hoop, x, y, z, flat ? Math.PI / 2 : 0));
+}
+
+/** Open sanctuary with a levitating illuminated manuscript. */
+export function shrineModel(id:string) {
+  const spell=SPELLS[id];
+  const color={fireMagic:0xff6831,airMagic:0xb999ff,waterMagic:0x42cfff,earthMagic:0x64df80}[spell.school];
+  const root=new THREE.Group(), temple=new THREE.Group(), book=new THREE.Group();
+  for(let i=0;i<3;i++) {
+    const r=.61-i*.055;
+    temple.add(put(cyl(r-.02,r,.095,i===1?0x403759:0xc6bda9,8,stone),0,.05+i*.09,0));
+  }
+  ring(temple,.42,.018,BRASS,0,.275,0,true);
+  for(const sign of [-1,1]) {
+    const x=sign*.37;
+    temple.add(put(cyl(.059,.087,.84,0xe1d7b9,8,stone),x,.69,-.18));
+    for(const y of [.32,.42,1.02,1.11]) temple.add(put(cyl(.11,.114,.063,BRASS,8),x,y,-.18));
+    temple.add(put(cone(.15,.37,0x393264,8),x,1.32,-.18));
+    temple.add(put(gem(.055,color,{emissive:color}),x,1.52,-.18));
+    const leaf=new THREE.Group();
+    leaf.add(put(box(.34,.044,.46,0x782f2e),sign*.17,0,0));
+    leaf.add(put(box(.315,.056,.425,0xffe8af),sign*.163,.047,0));
+    for(let i=0;i<5;i++) leaf.add(put(box(i===0?.13:.22,.009,.018,i===0?color:0x765437),sign*.16,.079,i*.062-.13));
+    leaf.rotation.z=sign*.32;
+    book.add(leaf);
+  }
+  ring(temple,.37,.036,BRASS,0,1.02,-.18);
+  for(let i=0;i<spell.level;i++) {
+    const a=(i-(spell.level-1)/2)*.42;
+    temple.add(put(gem(.052,color,{emissive:color}),.37*Math.sin(a),1.02+.37*Math.cos(a),-.14));
+  }
+  temple.add(put(cyl(.11,.21,.32,0x504865,8,stone),0,.43,.11));
+  temple.add(put(cyl(.28,.16,.095,BRASS,8),0,.63,.11));
+  const pages=bake(book);
+  pages.rotation.x=.52;
+  pages.position.z=.13;
+  root.add(bake(temple),pages);
+  root.userData.anim=(t:number)=>{pages.position.y=.87+.045*Math.sin(t*2);};
+  return root;
 }
 
 /** Three gilded buttresses support an orrery. The heart changes colour on capture. */

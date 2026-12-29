@@ -8,7 +8,8 @@ import { prizeLabel } from '../game/hunt';
 import { completed, contracts, discoveries, objective, offers, type Contract } from '../game/expeditions';
 import { beaconName } from '../game/beacons';
 import { guardName } from '../game/warbands';
-import { habitats } from '../game/sites';
+import { habitats, shrineRestriction } from '../game/sites';
+import { SPELLS } from '../data/spells';
 import { weekOf } from '../game/rules';
 import { flood, pathTo } from '../game/path';
 import { creaturePortrait } from '../render/portraits';
@@ -27,6 +28,7 @@ function siteInfo(o:MapObj, lower:boolean, app:App):[string,string] {
     case 'statStone': return ['+1 '+STAT_NAMES[o.stat!],upgradeIcon(o.stat!)];
     case 'learnStone': return ['Learning Stone',upgradeIcon('wisdom')];
     case 'well': return ['Magic Well',spellIcon('heal')];
+    case 'shrine': return [SPELLS[o.spell!].name,spellIcon(o.spell!)];
     case 'windmill': return lower ? ['Foundry',mineIcon('ore')] : ['Windmill',upgradeIcon('luck')];
     case 'habitat': return [habitats[o.creature!]+' · '+o.count,'<img src="'+creaturePortrait(o.creature!)+'" alt="">'];
     case 'monster': return [guardName(o),'<img src="'+creaturePortrait(o.creature!)+'" alt="">'];
@@ -43,6 +45,7 @@ export async function openJournal(app:App) {
   const field = hero && flood(s,hero);
   const entries = discoveries(s,p).filter(o=>!(o.type==='monster' && !objective(o,p)) &&
     o.owner !== p.id && !hero?.visited.includes(o.id) &&
+    !(o.type==='shrine' && hero?.spells.includes(o.spell!)) &&
     !(o.type==='windmill' && o.week===weekOf(s.day))).map(o=>{
     const path = field && pathTo(field,o.x,o.y);
     const eta = hero && path ? g.journey(hero,path).days : undefined;
@@ -100,13 +103,14 @@ export async function openJournal(app:App) {
     const shown = entries.filter(({o})=>!o.prize && (filter==='All' || objective(o,p)===filter ||
       (filter==='Recruit' && o.type==='habitat') ||
       (filter==='Services' && ['market','well','windmill'].includes(o.type)) ||
-      (filter==='Growth' && ['statStone','learnStone','chest'].includes(o.type))));
+      (filter==='Growth' && ['statStone','learnStone','chest','shrine'].includes(o.type))));
     for (const {o,eta,lower,guarded} of shown) {
       const [name,art] = siteInfo(o,lower,app);
       const layer = lower ? 'Underground' : 'Surface';
+      const lesson=o.type==='shrine' ? ' · '+((hero && shrineRestriction(hero,o.spell!))||'Shrine') : '';
       const row = h('button','journal-row',art);
       const info = h('span');
-      info.append(h('b','',name),h('small',guarded ? 'danger' : '',layer+(guarded ? ' · Guarded' : '')));
+      info.append(h('b','',name),h('small',guarded ? 'danger' : '',layer+lesson+(guarded ? ' · Guarded' : '')));
       const travel = eta===undefined ? 'Locate' : eta===0 ? 'Today' : eta===1 ? 'Tomorrow' : '+'+eta+' days';
       row.append(info,h('span','journal-eta',travel+' →'));
       row.title = hero ? 'Preview route for '+hero.name : 'Locate on map';

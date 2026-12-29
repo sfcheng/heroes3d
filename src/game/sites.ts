@@ -1,4 +1,7 @@
 import { CREATURES } from '../data/creatures';
+import { SKILL_LEVELS } from '../data/heroes';
+import { maxSpellLevel, SPELL_LIST, SPELLS } from '../data/spells';
+import type { Hero } from './types';
 import { hash } from '../core/noise';
 import type { GenResult } from './mapgen';
 import { tilePassable } from './path';
@@ -18,18 +21,26 @@ export function habitatGrowth(id: string) {
   return Math.max(1, Math.ceil(CREATURES[id].growth * 0.6));
 }
 
+export function shrineRestriction(hero:Hero,id:string) {
+  if(hero.spells.includes(id)) return 'Already known';
+  const level=SPELLS[id].level;
+  if(level>maxSpellLevel(hero.skills.spellWisdom)) return 'Requires '+SKILL_LEVELS[level-2]+' Wisdom';
+  return '';
+}
+
 /** Use the generated geography without advancing the campaign RNG. Reserve
  * open ground beside each town and leave waterways, roads and choke points free. */
 export function addAdventureSites(g: GenResult, seed: number) {
   const { map, towns, objects } = g,
     { w, terrain } = map;
-  const limit = towns.some(t => t.y >= w) ? terrain.length : w * w;
+  const limit = terrain.length;
   const land = (t: number) => t >= 0 && t < limit && tilePassable(map, t) && terrain[t] !== T_WATER;
   const reserved = new Set([...towns, ...(g.freeCities??[]), ...objects].map((o) => o.y * w + o.x));
   const guards = new Set<number>();
   const ring = [1, w + 1, w, w - 1, -1, -w - 1, -w, -w + 1];
   for (const o of objects) if (o.type === 'monster') for (const d of ring) guards.add(o.y * w + o.x + d);
-  const near = (start: number) => {
+  const near = (start: number, cleared=false) => {
+    const occupied=cleared ? new Set(objects.filter(o=>o.type!=='monster').map(o=>o.y*w+o.x)) : reserved;
     const cost = new Int32Array(limit).fill(-1),
       queue = [start];
     cost[start] = 0;
@@ -37,7 +48,7 @@ export function addAdventureSites(g: GenResult, seed: number) {
       const u = queue[i];
       for (const d of [-w, 1, w, -1]) {
         const v = u + d;
-        if (!land(v) || cost[v] >= 0 || reserved.has(v) || guards.has(v) || Math.abs((u % w) - (v % w)) > 1)
+        if (!land(v) || cost[v] >= 0 || occupied.has(v) || (!cleared && guards.has(v)) || Math.abs((u % w) - (v % w)) > 1)
           continue;
         cost[v] = cost[u] + 1;
         queue.push(v);
@@ -136,6 +147,50 @@ export function addAdventureSites(g: GenResult, seed: number) {
       { type: 'door', x: a.x, y: a.y, link: b.tile, doorMode: both ? 'both' : 'entrance' },
       { type: 'door', x: b.x, y: b.y, link: a.tile, doorMode: both ? 'both' : 'exit' },
     );
+  }
+  // One approachable lesson per seat. Leave more powerful spells in the
+  // wilderness, away from roads and gates. Never consume campaign RNG.
+  const lessons=SPELL_LIST.filter(s=>s.level<=2 && s.kind!=='travel' && s.id!=='arrow');
+  const shrines:number[]=[];
+  function shrine(tile:number,spell:string) {
+    shrines.push(tile);
+    reserved.add(tile);
+    objects.push({type:'shrine',spell,x:tile%w,y:Math.floor(tile/w)});
+  }
+  for(const i of towns.keys()) {
+    const site=pick(i,9);
+    if(site) shrine(site.tile,lessons[(Math.abs(seed)+i)%lessons.length].id);
+  }
+  // Inland maps can have isolated patches of dry land without harbors.
+  const inland=map.levels ? undefined : near(towns[0].y*w+towns[0].x,true);
+  const remote=(level:number,layer:number,travel=false)=>{
+    const pool=SPELL_LIST.filter(s=>s.level===level && (s.kind==='travel')===travel &&
+      !objects.some(o=>o.type==='shrine' && o.spell===s.id));
+    if(!pool.length) return;
+    const spell=pool[Math.floor(hash(seed,level+(travel?10:0))*pool.length)];
+    let best=-1,high=-Infinity;
+    for(const t of candidates) {
+      if(inland && inland[t]<0) continue;
+      if(Math.floor(t/(w*w))!==layer || reserved.has(t) || ring.some(d=>!land(t+d)||reserved.has(t+d))) continue;
+      const x=t%w,y=Math.floor(t/w);
+      const distance=Math.min(...towns.map(p=>Math.hypot(p.x-x,p.y-y)),
+        ...shrines.map(i=>Math.hypot(i%w-x,Math.floor(i/w)-y)));
+      const score=Math.min(distance,w*.23)+hash(t,seed+level)*3;
+      if(score>high) { high=score; best=t; }
+    }
+    if(best>=0) shrine(best,spell.id);
+  };
+  remote(3,0);
+  remote(4,0);
+  if(map.levels) {
+    remote(1,0,true);
+    remote(2,0,true);
+  }
+  if(map.levels===2) {
+    remote(3,1);
+    remote(4,1,true);
+    remote(5,1);
+    if(w>=128) remote(5,0,true);
   }
   return g;
 }

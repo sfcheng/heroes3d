@@ -16,7 +16,7 @@ import type { BattleResult, BattleSetup } from './combat';
 import { autoResolve } from './combatAI';
 import { generateMap, type Scenario } from './mapgen';
 import { berth, DOOR_COST, landingAllowed, findPath, stepCost, tilePassable, type PathStep } from './path';
-import { habitatGrowth } from './sites';
+import { habitatGrowth, shrineRestriction } from './sites';
 import { levelAt, T_CAVERN, T_WATER } from './types';
 import {
   addToArmy, armyCount, BOAT_COST, canAfford, copyArmy, earnedXp, emptyArmy, heroStat, maxAffordable, maxMana, maxMove, pay, weekOf, xpForLevel,
@@ -697,6 +697,16 @@ export class Game {
           await this.grantXp(hero, 1000, obj);
         }
         break;
+      case 'shrine': {
+        if(!this.atSite(hero,obj)) return;
+        const id=obj.spell!, reason=shrineRestriction(hero,id);
+        if(reason) this.say(hero,reason,obj.x,obj.y);
+        else {
+          hero.spells.push(id);
+          if(this.isHuman(hero.owner)) this.hooks.toast?.('Learned '+SPELLS[id].name,obj.x,obj.y,'experience');
+        }
+        break;
+      }
       case 'well':
         hero.mana = Math.max(hero.mana, maxMana(hero));
         this.say(hero, 'Mana restored', obj.x, obj.y);

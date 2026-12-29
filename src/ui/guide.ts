@@ -12,7 +12,8 @@ const pages = {
     [spellIcon('fly'), 'Strategic map', 'Zoom with the wheel, drag to pan and filter explored sites. Locate moves the camera. Plan route sets a destination without moving.', 'G'],
     [upgradeIcon('luck'), 'Journal', 'Choose a weekly contract to show known sites. Click a site to preview a route. Under History, click an event to locate it without changing your route.', 'J'],
     [upgradeIcon('leadership'), 'Royal edicts', 'Open Kingdom to choose a daily bonus. Public Works is active at the start. Change once per week and revise freely until dawn.', 'K'],
-    [spellIcon('fly'), 'Adventure spells', 'Learn spells at a Mage Guild. Open the map spellbook, choose a spell and select a marked landing or town. Esc cancels.', 'B'],
+    [spellIcon('book'), 'Spell shrines', 'Look for a floating book. Hold right-click to inspect its spell. Each hero can learn it for free. Find discovered shrines under Growth in the Journal.', 'J'],
+    [spellIcon('fly'), 'Adventure spells', 'Open the map spellbook, choose a spell and select a marked landing or town. Esc cancels.', 'B'],
     [upgradeIcon('spellWisdom'), 'Wisdom', 'Learn up to level II by default. Basic unlocks III, Advanced IV and Expert V. Wisdom is offered every third level while eligible.'],
     [
       upgradeIcon('leadership'),
@@ -72,6 +73,7 @@ const pages = {
     ],
   ],
   Battle: [
+    [buildingIcon('haven','fort'), 'Siege', 'Select a wall to aim the next volley. Break the gate to enter or destroy a tower to stop its fire. Damaged sections still block movement.'],
     [
       upgradeIcon('leadership'),
       'Formation',

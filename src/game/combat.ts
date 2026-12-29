@@ -110,7 +110,7 @@ export function gaps(a: {x:number; y:number; size:number}, b: {x:number; y:numbe
 export const touches = (a: CUnit, b: {x:number; y:number; size?:number}) => Math.max(...gaps(a,b)) <= 1;
 
 export type CEvent =
-  | { t: 'bombard'; section: number; broken: boolean }
+  | { t: 'bombard'; section: number; broken: boolean; remaining: number }
   | ({ t: 'tower'; section: number } & Hit)
   | { t: 'move'; uid: number; path: { x: number; y: number }[]; fly: boolean }
   | ({ t: 'strike'; from: number; ranged: boolean; lucky: boolean; retaliation: boolean; bolt?: BoltImpact } & Hit)
@@ -145,6 +145,7 @@ export class Combat {
   private graceUsed = new Set<CUnit>();
   fort: number;
   walls: number[] = [];
+  readonly wallCapacity: readonly number[];
   siegeTarget = GATE;
   private siegeTime = 0;
   obstacles = new Set<number>();
@@ -157,7 +158,10 @@ export class Combat {
   constructor(setup: BattleSetup, rng: Rng) {
     this.setup = setup;
     this.fort = setup.town ? setup.fortification ?? 1 : 0;
-    if (setup.town) this.walls = [1,1,this.fort >= 2 ? 2 : 1,1,1];
+    const masonry = [2,3,3,4][this.fort];
+    const gate = this.fort===3 ? 3 : 2;
+    this.wallCapacity = setup.town ? [this.fort>=2?4:masonry,masonry,gate,masonry,masonry] : [];
+    this.walls = [...this.wallCapacity];
     this.rng = rng;
     this.heroes = [setup.att.hero, setup.def.hero];
     [setup.att, setup.def].forEach((sd, side) => {
@@ -647,9 +651,10 @@ export class Combat {
   private siegeVolley(ev: CEvent[]) {
     const section = [this.siegeTarget,GATE,1,3,0,4].find(i => this.walls[i]);
     if (section === undefined) return;
-    const broken = --this.walls[section] === 0;
-    ev.push({t:'bombard',section,broken});
-    ev.push({t:'log',text:(section === GATE ? 'Gate' : 'Wall') + (broken ? ' breached!' : ' damaged.')});
+    const name = this.hasTower(section) ? 'Tower' : section===GATE ? 'Gate' : 'Wall';
+    const remaining = --this.walls[section], broken = remaining===0;
+    ev.push({t:'bombard',section,broken,remaining});
+    ev.push({t:'log',text:name + (broken ? ' breached!' : ' · '+remaining+'/'+this.wallCapacity[section])});
     if (broken) this.siegeTarget = [GATE,1,3,0,4].find(i => this.walls[i]) ?? -1;
     for (const tower of [0,4]) {
       if (!this.hasTower(tower)) continue;
