@@ -1,4 +1,5 @@
 import { SKILL_LEVELS, SKILLS } from '../data/heroes';
+import { GUILD_RANKS, maxSpellLevel } from '../data/spells';
 import type { LevelUp } from '../game/game';
 import { heroStat } from '../game/rules';
 import { PLAYER_COLORS, STAT_NAMES, type Hero, type StatId } from '../game/types';
@@ -53,7 +54,9 @@ function details(
 
 function inspectSkill(button: HTMLButtonElement, id: string, rank: number, preview: boolean) {
   const skill = SKILLS[id];
-  const bonus = (level: number) => `${skill.step > 0 && level ? '+' : ''}${skill.step * level}${skill.unit}`;
+  const bonus = (level: number) => id === 'spellWisdom'
+    ? GUILD_RANKS[maxSpellLevel(level) - 1]
+    : `${skill.step > 0 && level ? '+' : ''}${skill.step * level}${skill.unit}`;
   details(
     button,
     id,

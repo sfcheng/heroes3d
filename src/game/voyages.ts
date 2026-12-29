@@ -22,7 +22,11 @@ export function voyageMap(r: Rng, difficulty: number, scenario: Extract<Scenario
   const centre = point(mid,mid);
   const outposts = [point(mid,edge),point(far,mid),point(mid,far),point(edge,mid)];
   const deep: readonly number[] = 'underground' in scenario ? scenario.underground : [];
-  if (id === 'corsair') {
+  if (id === 'tideglass') {
+    outposts.splice(0, 4, point(64,16), point(108,66), point(64,111), point(19,61));
+  } else if (id === 'meridian') {
+    outposts.splice(0, 4, point(57,32), point(96,59), point(71,95), point(31,68));
+  } else if (id === 'corsair') {
     // Stagger the trading islands around the central shipping lanes.
     outposts.splice(0, 4, point(57,15), point(111,56), point(71,112), point(16,72));
   } else if (id === 'ember') {
@@ -43,7 +47,9 @@ export function voyageMap(r: Rng, difficulty: number, scenario: Extract<Scenario
   }
   const phase = rnd(r)*6;
   const wave = (x:number,y:number) => Math.sin(x*.24+phase)*Math.cos(y*.17)+.48*Math.sin(y*.44+x*.34)+.26*Math.cos(x*.95-y*.69);
-  const climates = id === 'ember' ? [T_ASH,T_SNOW,T_GRASS,T_SAND] :
+  const climates = id === 'tideglass' ? [T_SAND,T_SNOW,T_MARSH,T_GRASS] :
+    id === 'meridian' ? [T_ASH,T_GRASS,T_SNOW,T_MARSH] :
+    id === 'ember' ? [T_ASH,T_SNOW,T_GRASS,T_SAND] :
     id === 'sunken' ? [T_MARSH,T_SNOW,T_SAND,T_GRASS] :
     id === 'frost' ? [T_ASH,T_SNOW,T_SNOW,T_SAND] :
     id === 'hollow' ? [T_MARSH,T_SAND,T_SNOW,T_ASH] : [T_GRASS,T_ASH,T_SNOW,T_MARSH];
@@ -65,7 +71,16 @@ export function voyageMap(r: Rng, difficulty: number, scenario: Extract<Scenario
       if (d>depth) { depth=d; region=k; }
     });
     // Two polar continents on Frostfire, western and eastern crescents on Hollow Crown.
-    if (id === 'ember') {
+    if (id === 'tideglass') {
+      // Each home shore tapers into two narrow capes, shy of the prize islands.
+      const a = Math.abs(x-mid), b = Math.abs(y-mid);
+      const cape = Math.min(7-Math.abs(a+b-64),Math.min(a,b)-14);
+      if (cape>depth) { depth=cape; region=y<mid ? (x<mid?2:1) : (x<mid?0:3); }
+    } else if (id === 'meridian') {
+      // A pair of winding coastal highways mirrors the underground fault.
+      const spine = Math.min(y-13,w-y-14,8-Math.abs(Math.min(x,w-1-x)-20-6*Math.sin(y*.11)));
+      if (spine>depth) { depth=spine; region=y<mid ? (x<mid?2:1) : (x<mid?0:3); }
+    } else if (id === 'ember') {
       // Two hooked peninsulas facing across a navigable volcanic strait.
       const band = Math.min(y,w-1-y);
       const ridge = 23 + 12*Math.cos((x-mid)*.069) + 3*Math.sin(x*.15);
@@ -159,7 +174,19 @@ export function voyageMap(r: Rng, difficulty: number, scenario: Extract<Scenario
     const dir=x>mid?-1:1;
     harbor(point(x+dir*4,y+2),dir,Math.ceil(.07*w));
     mine(x,y,rare[k]);
-    guard(x+1,y,1900);
+    const deepBeacon = id==='meridian' && (k===1 || k===3);
+    guard(x+1,y,'beacons' in scenario && !deepBeacon ? 2750 : 1900);
+    if ('beacons' in scenario) {
+      const beacon = [0,4,2,3][k];
+      if (deepBeacon) {
+        // Keep the landing clear. Take a short detour for the lower beacon.
+        for (let dx=-2;dx<=2;dx++) for (let dy=-2;dy<=2;dy++) set(x+dx,y+w+dy,T_CAVERN);
+        objects.push({x,y:y+w,type:'beacon',beacon,owner:-1});
+        guard(x+1,y+w,2750);
+      } else {
+        objects.push({x,y:y-1,type:'beacon',beacon,owner:-1});
+      }
+    }
     objects.push({x:x-2,y:y-2,type:'chest',amount:2000});
     if(levels===2) {
       set(x,y+3,T_STAIRS);
@@ -207,6 +234,7 @@ export function voyageMap(r: Rng, difficulty: number, scenario: Extract<Scenario
     objects.push({x:mid,y,type:'monster',creature,count:Math.ceil(7800*difficulty/CREATURES[creature].power)},
       {x:mid-1,y,type:'chest',amount:4000}, {x:mid+1,y,type:'artifact',artifact:pick(r,ARTIFACT_LIST).id});
     mine(mid,y+1,'gold');
+    if ('beacons' in scenario) objects.push({x:mid,y:y-1,type:'beacon',beacon:1,owner:-1});
   }
 
   // Leave an open ring around every permanent site.

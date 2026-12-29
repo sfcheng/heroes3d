@@ -2,9 +2,11 @@ import type { App } from '../app';
 import { TownView } from '../render/townView';
 import { buildingDef, buildingsFor } from '../data/buildings';
 import { marketPanel } from './market';
+import { caravanDialog, shipments } from './caravans';
 import { CREATURES } from '../data/creatures';
 import { tavernPanel } from './tavern';
-import { SCHOOLS, spellDesc, SPELLS } from '../data/spells';
+import { GUILD_RANKS, maxSpellLevel, SCHOOLS, spellDesc, SPELLS } from '../data/spells';
+import { SKILL_LEVELS } from '../data/heroes';
 import { addToArmy, emptyArmy, heroStat } from '../game/rules';
 import { FACTION_NAMES, type Town } from '../game/types';
 import { heroPortrait } from '../render/portraits';
@@ -457,6 +459,7 @@ export function openTownScreen(app: App, town: Town): Promise<void> {
     function renderGuild() {
       const lvl = g.guildLevel(town);
       const hero = visitor();
+      const limit = maxSpellLevel(hero?.skills.spellWisdom);
       const sp = hero ? heroStat(hero, 'sp') : 1;
       if (hero) {
         const book = h('button', 'btn small book-link guild-book', spellIcon('book') + 'Spellbook');
@@ -473,25 +476,28 @@ export function openTownScreen(app: App, town: Town): Promise<void> {
             'div',
             'hint',
             hero
-              ? `${hero.name} has learned every spell on offer and their mana is restored.`
+              ? `${hero.name} · Learns up to level ${GUILD_RANKS[limit - 1]}`
               : 'Heroes who visit this town learn these spells.',
           ),
         );
-      for (let l = 0; l < 3; l++) {
+      for (const [l, rank] of GUILD_RANKS.entries()) {
         const row = h('div', 'guild-row');
-        row.append(h('div', 'guild-level', `Level ${l + 1}`));
+        row.append(h('div', 'guild-level', `Level ${rank}`));
         if (l < lvl) {
-          for (const id of g.guildSpells(town, l + 1)) {
+          const ids = g.guildSpells(town, l + 1);
+          const locked = hero && l >= limit && ids.some(id => !hero.spells.includes(id));
+          if (locked) row.append(h('div', 'wisdom-required', `Requires ${SKILL_LEVELS[l + 1 - maxSpellLevel()]} Wisdom`));
+          for (const id of ids) {
             const s = SPELLS[id];
             row.append(
               h(
                 'div',
-                'spell-card',
+                'spell-card' + (locked && !hero.spells.includes(id) ? ' wisdom-locked' : ''),
                 `${spellIcon(s.id)}<b>${s.name}</b><span>${SCHOOLS[s.school]} · ${s.mana} mana</span><small>${spellDesc(s, sp, hero?.skills)}</small>`,
               ),
             );
           }
-        } else row.append(h('div', 'muted', `Requires Mage Guild ${['I', 'II', 'III'][l]}`));
+        } else row.append(h('div', 'muted', `Requires Mage Guild ${rank}`));
         body.append(row);
       }
     }
@@ -514,7 +520,18 @@ export function openTownScreen(app: App, town: Town): Promise<void> {
         body.append(h('div', 'hint', 'Build a Marketplace to trade resources.'));
         return;
       }
-      body.append(market());
+      if(g.townsOf(town.owner).length>1) {
+        const caravan=h('button','btn caravan-open',buildingIcon(town.faction,'market')+
+          '<span>Send caravan<small>Hire for another town</small></span>');
+        caravan.onclick=async()=>{
+          if(await caravanDialog(g,town)) {
+            render();
+            note('Caravan dispatched');
+          }
+        };
+        body.append(caravan);
+      }
+      body.append(market(),shipments(g));
     }
 
     render();

@@ -1,0 +1,16 @@
+.council {margin:12px 0 16px; text-align:left}
+.council header {display:flex; gap:6px 12px; align-items:center; justify-content:space-between; flex-wrap:wrap; color:var(--gold); font:bold 16px Georgia,serif; margin-bottom:8px}
+.council header small {font:13px system-ui,sans-serif; color:#dac9ab}
+.decrees {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:7px}
+.decree {position:relative; padding:9px 7px; display:flex; align-items:center; gap:7px; text-align:left;
+  color:#f6e6c8; background:linear-gradient(#32271e,#18130f); border:1px solid #766040; border-radius:6px; font:bold 14px Georgia,serif}
+.decree small {display:block; margin-top:4px; font:12px system-ui,sans-serif; color:#dec6a2}
+.decree .atlas-icon {width:48px}
+.decree[aria-pressed=true] {border-color:#edc05b; background:linear-gradient(#574123,#35220f); box-shadow:inset 0 0 10px #f2c35924}
+.decree[aria-pressed=true]::after {content:'✓';position:absolute; top:-7px; right:-3px; background:#294732; color:#baffab; border:1px solid #e1b85b; border-radius:50%; width:18px; line-height:18px; text-align:center}
+.decree:enabled {cursor:pointer}
+.decree:enabled:is(:hover,:focus-visible) {border-color:#ffdf8d; filter:brightness(1.2)}
+.decree:disabled {opacity:1}
+.modal:has(.week-report .council) {width:min(780px,94vw)}
+@media(max-width:770px){.decrees {grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:415px){.decree {flex-direction:column;text-align:center}}

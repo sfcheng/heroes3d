@@ -18,7 +18,7 @@ type Rank = [
 ];
 const ranks: Rank[] = [
   ['peasant', 'levy', 'Militiaman', 'Militiamen', 'Muster Hall', 'steadfast', 10, 1, 2, 2, 0x29539c, 0x775134],
-  ['archer', 'marksman', 'Royal Marksman', 'Royal Marksmen', 'Royal Range', 'trueAim', 30, 2, 1, 2, 0x293d91, 0x193581],
+  ['archer', 'marksman', 'Royal Marksman', 'Royal Marksmen', 'Royal Range', 'trueAim', 30, 2, 1, 4, 0x293d91, 0x193581],
   ['footman', 'sentinel', 'Sentinel', 'Sentinels', 'Shield Hall', 'unlimitedRetaliation', 40, 1, 3, 5, 0x365aba, 0xe6ecff],
   ['griffin', 'sungriffin', 'Sun Griffin', 'Sun Griffins', 'Sunspire', 'jousting', 100, 3, 2, 8, 0xe8bb68, 0xfff4db],
   ['priest', 'bishop', 'Bishop', 'Bishops', 'Grand Cathedral', 'magicResist', 220, 2, 3, 17, 0xfff3cd, 0xe1ae34],
@@ -34,7 +34,7 @@ const ranks: Rank[] = [
   ['devil', 'overlord', 'Ashen Overlord', 'Ashen Overlords', 'Obsidian Throne', 'fury', 1134, 5, 3, 46, 0x241528, 0xff5914],
 
   ['sprite', 'bloom', 'Bloom Fairy', 'Bloom Fairies', 'Blossom Spring', 'magicResist', 16, 1, 2, 2, 0xe04988, 0xfcb2e7],
-  ['longbow', 'sharpshooter', 'Sharpshooter', 'Sharpshooters', 'Hawkeye Lodge', 'trueAim', 30, 2, 1, 3, 0x193b2c, 0x477436],
+  ['longbow', 'sharpshooter', 'Sharpshooter', 'Sharpshooters', 'Hawkeye Lodge', 'trueAim', 30, 3, 1, 4, 0x193b2c, 0x477436],
   ['timberwolf', 'frostwolf', 'Silver Wolf', 'Silver Wolves', 'Moonlit Den', 'rend', 50, 2, 2, 5, 0xeaf1fa, 0x8cb2c6],
   ['druid', 'elder', 'Grove Elder', 'Grove Elders', 'Oracle Grove', 'piercing', 110, 2, 3, 8, 0x597d23, 0xeeca62],
   ['pegasus', 'windrunner', 'Windrunner', 'Windrunners', 'Cloud Palace', 'jousting', 240, 3, 2, 16, 0xfffcf1, 0x0eac81],
@@ -135,6 +135,18 @@ export function eliteCreatures(base: CreatureDef[]) {
       abilities: c.abilities.concat(ability),
       model: regalia(c, body, accent),
     };
+    if (id === 'marksman') {
+      upgraded.minDmg = 5;
+      upgraded.maxDmg = 7;
+      upgraded.abilities.push('piercingShot');
+      upgraded.power = 350;
+    }
+    // Damage per arrow. The upgrade retains Double Shot and gains True Aim.
+    if (id === 'sharpshooter') {
+      upgraded.minDmg = 6;
+      upgraded.maxDmg = 8;
+      upgraded.power = 440;
+    }
     return upgraded;
   });
 }

@@ -61,6 +61,12 @@
 .campaign .realm-help { background: transparent; border: none; padding: 10px; color: #efd7a4; text-shadow: 0 1px 3px #000; }
 .campaign .realm-help + .realm-help {margin-left:7px;}
 .campaign .realm-help:hover {color:white; text-decoration:underline; text-underline-offset:4px;}
+@media(max-height:760px) {
+  .campaign-title {padding:12px 0 3vh}
+  .campaign-title h1 {margin-bottom:3vh}
+  .campaign-title .realm-action {margin:10px auto;padding-block:10px}
+  .campaign-title .crest {width:155px}
+}
 .campaign.setup {
   padding: 18px; background-image: linear-gradient(#08141c80,#030c10c9), url('../art/realms.webp');
 }
@@ -104,6 +110,16 @@
   background: #0d181d; box-shadow: 0 4px 17px #0005;
 }
 .campaign-preview canvas { width: 100%; aspect-ratio: 1; display: block; }
+.start-sites {position:relative}
+.campaign .start-site {
+  position:absolute;transform:translate(-50%,-50%);border:2px solid #ffe8b4;
+  width:clamp(27px,4.2vh,38px);aspect-ratio:1;border-radius:50%;padding:0;
+  background:var(--seat);color:#fff6d9;box-shadow:0 2px 6px #08090b;
+  font:20px/1 Georgia,serif;text-shadow:0 1px 2px #000;cursor:pointer
+}
+.campaign .start-site[aria-pressed=true] {box-shadow:0 0 0 2px #241812,0 0 0 4px #ffdb76,0 0 14px 4px #fff5a389}
+.campaign .start-site:is(:hover,:focus-visible) {filter:brightness(1.35);outline:2px solid white;outline-offset:3px}
+.start-help {text-align:center;color:#ffdf9c;font:13px system-ui;margin-bottom:3px}
 .campaign .preview-layer {
   position: absolute; bottom: 7px; left: 7px; padding: 4px 8px;
   font-size: 12px; background: #100f18e8; color: #ffe09e; border: 1px solid #bb9257;
@@ -112,7 +128,7 @@
 .difficulty-strip { grid-template-columns: repeat(3,1fr); }
 .map-best:not(:empty) {color:var(--shine); margin-top:12px; font:16px Georgia,serif; text-align:center;}
 .difficulty-strip button { padding: 9px 0; }
-.campaign [aria-pressed="true"] {
+.campaign [aria-pressed="true"]:not(.start-site) {
   color: #ffe8b0; border-color: #ffde89; box-shadow: 0 0 0 1px #ffcf68,0 0 12px #ffc15a44;
   background-color: #68502a;
 }

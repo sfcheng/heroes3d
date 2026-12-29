@@ -72,7 +72,7 @@ export async function epilogue(game: Game): Promise<NewGameOpts | null> {
   if (game.stats.fromDay > 1) body.append(h('small', 'muted', 'Totals since day ' + game.stats.fromDay));
   const replay =
     map && champion?.faction === faction
-      ? { scenario: map, heroId: champion.id, faction, difficulty: s.difficulty }
+      ? { scenario: map, heroId: champion.id, faction, difficulty: s.difficulty, startingSeat:s.startingSeat }
       : null;
   return dialog<NewGameOpts | null>({
     title,

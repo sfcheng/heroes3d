@@ -34,6 +34,8 @@ export class Engine {
   speed = 1;
   /** When false, keyboard and pointer input is not forwarded to the view (a dialog is open). */
   inputEnabled = () => true;
+  /** Static menus can share a low-rate backdrop. Keep active animations at full speed. */
+  covered = () => false;
   keys = new Set<string>();
   private tweens: Tween[] = [];
   private last = performance.now();
@@ -112,6 +114,7 @@ export class Engine {
 
   private frame() {
     const now = performance.now();
+    if (this.covered() && !this.tweens.length && now-this.last < 95) return;
     const dt = clamp((now - this.last) / 1000, 0, 0.1);
     this.last = now;
     for (let i = this.tweens.length - 1; i >= 0; i--) {

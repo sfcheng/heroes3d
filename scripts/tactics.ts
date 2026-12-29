@@ -103,6 +103,72 @@ assert.equal(new Combat({ ...setup(), town: true }, { s: 1 }).runes.size, 0);
   assert(event.dmg >= Math.round(c.damage(a, t, f.options, 'min')));
   assert(event.dmg <= Math.round(c.damage(a, t, f.options, 'max')));
 }
+for (const id of ['longbow', 'sharpshooter']) {
+  const { c, a, t } = field(id, 'griffin');
+  const elite = id === 'sharpshooter';
+  assert.deepEqual([a.def.hp, a.def.minDmg, a.def.maxDmg], elite ? [12, 6, 8] : [8, 3, 5]);
+  a.x = 0;
+  t.x = 10;
+  assert.equal(c.longRange(a, t), !elite);
+  const ammo = a.shots;
+  const shot = Math.round(c.damage(a, t, { ranged: true }, 'avg'));
+  assert.equal(c.forecast(a, t).damage, 2 * shot);
+  assert.equal(a.shots, ammo);
+  const hits = c.shoot(a, t).filter(e => e.t === 'strike');
+  assert.equal(hits.length, 2);
+  assert.equal(a.shots, ammo - 2);
+  assert.equal(unitHp(t), t.start * t.def.hp - hits[0].dmg - hits[1].dmg);
+  a.shots = 1;
+  assert.equal(c.forecast(a, t).shots, 1);
+  assert.equal(c.shoot(a, t).filter(e => e.t === 'strike').length, 1);
+  assert.equal(a.shots, 0);
+  assert.deepEqual(c.shoot(a, t), []);
+  a.shots = 2;
+  t.count = t.hp = 1;
+  assert.equal(c.shoot(a, t).filter(e => e.t === 'strike').length, 1);
+  assert(t.dead && a.shots === 1);
+
+  const melee = field(id, 'griffin');
+  melee.a.x = 4;
+  assert(!melee.c.canShoot(melee.a));
+  const strikes = melee.c.attack(melee.a, melee.t, 4, 4).filter(e => e.t === 'strike' && !e.retaliation);
+  assert.equal(strikes.length, 1);
+  assert.equal(melee.a.shots, ammo);
+}
+
+{
+  const c = new Combat({
+    ...setup('marksman'),
+    def: { hero: null, owner: 1, name: 'Red', army: [
+      {id:'peasant', n:1}, {id:'griffin', n:10}, {id:'peasant', n:12}, {id:'imp', n:6},
+    ] },
+  }, { s: 29 });
+  c.runes.clear();
+  c.obstacles.clear();
+  const [a, ally, front, large, back, off] = c.units;
+  for (const [i, x] of [0, 2, 4, 6, 10, 9].entries()) Object.assign(c.units[i], {x, y:4});
+  off.y = 3;
+  back.y = 5; // The aim point is halfway down the two-row griffin.
+  const before = c.rng.s;
+  const line = c.piercingLine(a, large)!;
+  assert.deepEqual(line.targets.map(t => t.unit.uid), [front.uid, large.uid, back.uid]);
+  assert.equal(c.rng.s, before);
+  const shots = a.shots;
+  const events = c.shoot(a, large);
+  const hits = events.filter(e => e.t === 'strike');
+  assert.deepEqual(hits.map(e => e.uid), [front.uid, large.uid, back.uid]);
+  assert(hits.every(e => e.ranged && e.bolt));
+  assert(front.dead && back.dead && ally.count === ally.start && off.count === off.start);
+  assert.equal(a.shots, shots - 1);
+}
+{
+  const { c, a, t } = field('marksman');
+  Object.assign(a, {x:9,y:8});
+  Object.assign(t, {x:6,y:5});
+  assert.deepEqual(c.piercingLine(a,t)!.cells, Array.from({length:8}, (_,i) => (7-i)*CW+8-i));
+  a.x = t.x;
+  assert.deepEqual(c.piercingLine(a,t)!.cells, Array.from({length:8}, (_,i) => (7-i)*CW+t.x));
+}
 for (const trial of trials) {
   const c = trialBattle(trial);
   const actor = c.next([]);
@@ -110,6 +176,13 @@ for (const trial of trials) {
   const reach = c.reach(actor.unit);
   let wins = 0, misses = 0;
   for (const t of c.units.filter(u => u.side === 1)) {
+    if (c.canShoot(actor.unit)) {
+      const attempt = trialBattle(trial);
+      attempt.shoot(attempt.units[0], attempt.units[c.units.indexOf(t)]);
+      if (attempt.winner === 0) wins++;
+      else misses++;
+      continue;
+    }
     for (const spot of c.attackSpots(actor.unit, t, reach)) {
       const attempt = trialBattle(trial);
       const target = attempt.units[c.units.indexOf(t)];
@@ -119,5 +192,9 @@ for (const trial of trials) {
     }
   }
   assert(wins && misses, trial.name + ' must have both winning and losing angles');
+  if (trial.id === 'bolt') {
+    aiAct(c, actor);
+    assert.equal(c.winner, 0, 'AI should choose the two-target line');
+  }
 }
 console.log('Tactics passed · terrain, flanks, forecasts, springs, AI, quick combat and trials');

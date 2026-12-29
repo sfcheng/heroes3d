@@ -1,6 +1,6 @@
 import type { App } from '../app';
 import { artifactButton } from './artifacts';
-import { SCHOOLS, spellDesc, SPELLS } from '../data/spells';
+import { piecesHeld, relicSets } from '../game/relics';
 import { heroLuck, heroMorale, heroStat, maxMana, maxMove, xpForLevel } from '../game/rules';
 import { STAT_NAMES, type Hero } from '../game/types';
 import { creaturePortrait, heroPortrait } from '../render/portraits';
@@ -29,6 +29,7 @@ export function openHeroScreen(app: App, hero: Hero): Promise<void> {
     };
     const onKey = (e: KeyboardEvent) => {
       if (box.parentElement?.nextElementSibling?.classList.contains('modal-back')) return;
+      if (e.code === 'KeyB' && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) openSpellbook(hero);
       if (e.code === 'Escape' || e.code === 'KeyH') done();
     };
     window.addEventListener('keydown', onKey);
@@ -40,10 +41,7 @@ export function openHeroScreen(app: App, hero: Hero): Promise<void> {
         const total = heroStat(hero, k), bonus = total - hero[k];
         return `<div class="stat">${upgradeIcon(k)}<b>${total}</b><small>${STAT_NAMES[k]}${bonus ? ` (+${bonus})` : ''}</small></div>`;
       };
-      const sp = heroStat(hero, 'sp');
-      const spells = hero.spells
-        .map((id) => SPELLS[id])
-        .map((s) => `<li class="hero-spell">${spellIcon(s.id)}<div><b>${s.name}</b> <em>${SCHOOLS[s.school]} · ${s.mana} mana</em><small>${spellDesc(s, sp, hero.skills)}</small></div></li>`).join('');
+      const count = hero.spells.length;
       box.innerHTML = `
         <div class="modal-title">${hero.name}</div>
         <div class="hero-top">
@@ -59,13 +57,25 @@ export function openHeroScreen(app: App, hero: Hero): Promise<void> {
         </div>
         <div class="hero-cols">
           <div><h4>Skills</h4><div class="known-skills"></div></div>
-          <div><h4>Spells</h4><ul>${spells || '<li class="muted">None - visit a Mage Guild</li>'}</ul></div>
+          <div><h4>Magic</h4>
+            <button class="hero-book" aria-haspopup="dialog" aria-keyshortcuts="B" title="Open spellbook (B)">
+              ${spellIcon('book')}
+              <span>Spellbook<small>${count} ${count === 1 ? 'spell' : 'spells'}</small></span>
+            </button>
+          </div>
           <div><h4>Artifacts</h4><div class="artifact-list"></div></div>
         </div>
         <h4>Army <small>click two slots to swap or merge them · Shift-click splits a stack in half</small></h4>`;
       const skills = box.querySelector('.known-skills')!;
       const artifacts = box.querySelector('.artifact-list')!;
-      for (const id of hero.artifacts) artifacts.append(artifactButton(id));
+      for(const set of relicSets) {
+        const held=piecesHeld(hero.artifacts,set);
+        if(!held) continue;
+        const heading=h('div',held>=2?'set-heading ok':'set-heading',set.name+' · '+held+'/3');
+        if(held>=2) heading.append(h('small','',set.pairLabel+(held===3?' · '+set.fullLabel:'')));
+        artifacts.append(heading);
+        for(const id of hero.artifacts) if(set.pieces.includes(id)) artifacts.append(artifactButton(id,hero.artifacts));
+      }
       if (!artifacts.childElementCount) artifacts.append(h('span', 'muted', 'None'));
       for (const [id, rank] of Object.entries(hero.skills)) skills.append(learnedSkill(id, rank));
       if (!skills.childElementCount) skills.append(h('span', 'muted', 'None'));
@@ -99,9 +109,8 @@ export function openHeroScreen(app: App, hero: Hero): Promise<void> {
       const row = h('div', 'modal-buttons');
       const ok = h('button', 'btn primary', 'Close');
       ok.onclick = done;
-      const book = h('button', 'btn book-link', spellIcon('book')+'Spellbook');
-      book.onclick = () => openSpellbook(hero);
-      row.append(book, ok);
+      box.querySelector<HTMLButtonElement>('.hero-book')!.onclick = () => openSpellbook(hero);
+      row.append(ok);
       box.append(row);
     }
     render();

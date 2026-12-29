@@ -19,7 +19,7 @@ import { SCHOOLS, SPELL_LIST, SPELLS, spellDesc } from '../src/data/spells';
 import { decodeSave, encodeSave } from '../src/game/saves';
 import { MAPS, type Scenario } from '../src/game/mapgen';
 import { flood, tilePassable } from '../src/game/path';
-import { armyPower, emptyArmy, heroPower, quantityWord, scoutArmy, transferTroops } from '../src/game/rules';
+import { armyPower, earnedXp, emptyArmy, heroPower, quantityWord, scoutArmy, transferTroops, xpForLevel } from '../src/game/rules';
 import { RES_IDS, T_MOUNTAIN, T_WATER, T_PORT, T_STAIRS, T_SAND, T_SNOW, T_MARSH, T_ASH,
   T_LAVA, T_CAVERN } from '../src/game/types';
 
@@ -49,6 +49,34 @@ function printMap(g: Game) {
   console.log(rows.join('\n'));
 }
 
+async function checkWisdom() {
+  const g = Game.create({ scenario: MAPS[0], difficulty: 1 });
+  const town = g.townsOf(0)[0], hero = g.visitingHero(town)!;
+  town.buildings.push('guild1','guild2','guild3','guild4','guild5');
+  hero.skills = { wisdom: 1 };
+  g.learnSpells(hero, town);
+  assert(earnedXp(hero,100) === 115 && hero.spells.every(id => SPELLS[id].level <= 2), 'Enlightenment is separate from Wisdom');
+  for (let rank = 1; rank <= 3; rank++) {
+    hero.level = 3 * rank - 1;
+    hero.xp = xpForLevel(hero.level + 1) - 1;
+    g.hooks.levelUp = async (_, level) => {
+      assert(level.choices.includes('spellWisdom'), 'missing Wisdom choice');
+      return 'spellWisdom';
+    };
+    await g.grantXp(hero, 1);
+    assert(hero.skills.spellWisdom === rank && earnedXp(hero,100) === 115, 'Wisdom rank');
+    assert(hero.spells.every(id => SPELLS[id].level <= rank + 2), 'Wisdom limit');
+    assert(g.guildSpells(town,rank + 2).every(id => hero.spells.includes(id)), 'learn at the gate on rank up');
+  }
+  const saved = decodeSave(encodeSave(g.state,hero.id))!;
+  assert(saved.state.heroes.find(h => h.id === hero.id)?.skills.spellWisdom === 3, 'Wisdom save');
+  delete hero.skills.spellWisdom;
+  const old = decodeSave(encodeSave(g.state, hero.id))!;
+  const legacy = old.state.heroes.find(h => h.id === hero.id)!;
+  g.learnSpells(legacy,town);
+  assert(legacy.spells.includes('fly') && earnedXp(legacy,100) === 115, 'preserve previously learned spells');
+}
+
 function checkTravelMagic() {
   const g = Game.create({scenario: MAPS.find(m => m.id === 'corsair')!, difficulty: 1});
   const s = g.state, h = g.heroesOf(0)[0], town = g.townsOf(0)[0];
@@ -56,8 +84,19 @@ function checkTravelMagic() {
   const cast = (id: string, x: number, y: number) => castTravel(g,h,id,x,y);
   const x = h.x, y = h.y, origin = y*w+x;
   assert(!cast('fly',x+1,y), 'unlearned flight');
+  h.skills.spellWisdom = 3;
   town.buildings.push('guild1','guild2','guild3');
   g.learnSpells(h,town);
+  assert(g.guildLevel(town) === 3 && !['townPortal','fly','dimensionDoor'].some(id => h.spells.includes(id)), 'advanced travel before guild IV');
+  const stock = { ...g.human.res };
+  for (const id of RES_IDS) g.human.res[id] = 10000;
+  assert(!g.build(town,'guild5'), 'guild V without IV');
+  assert(g.build(town,'guild4') && g.guildLevel(town) === 4, 'build guild IV');
+  assert(h.spells.includes('townPortal') && !h.spells.includes('fly') && !h.spells.includes('dimensionDoor'), 'guild IV travel');
+  assert(!g.build(town,'guild5'), 'two guild upgrades in one day');
+  town.built = false;
+  assert(g.build(town,'guild5') && g.guildLevel(town) === 5, 'build guild V');
+  Object.assign(g.human.res, stock);
   assert(g.learnSpells(h,town).length === 0, 'guild spells duplicated');
   const saved = decodeSave(encodeSave(s,h.id));
   assert(saved && SPELL_LIST.filter(p => p.kind === 'travel').every(p => saved.state.heroes[0].spells.includes(p.id)), 'travel save');
@@ -907,6 +946,7 @@ checkMarketAndTurns();
 await checkSieges();
 await checkReplay();
 const verbose = process.argv.includes('-v');
+await checkWisdom();
 checkTravelMagic();
 checkElementalMagic();
 await checkTravelPause();

@@ -25,6 +25,7 @@ export function showSetup(
   let scenario: Scenario = MAPS[0];
   let hero = HERO_DEFS[0];
   let difficulty = 1;
+  let startingSeat = 0;
   const button = (label: string, cls: string, run: () => void) => {
     const b = h('button', cls, label);
     b.onclick = () => {
@@ -56,30 +57,57 @@ export function showSetup(
     const info = h('div', 'map-info');
     const best = h('div', 'map-best');
     function showRecord() {
-      const record = personalBest(scenario, difficulty);
+      const record = personalBest(scenario, difficulty, startingSeat);
       best.textContent = record ? '♛  Day ' + record.day + ' · ' + record.hero.name : '';
-      best.title = record ? 'Fastest victory on this difficulty' : '';
+      best.title = record ? 'Fastest victory from this town on this difficulty' : '';
     }
     function chooseMap(i: number) {
       select.selectedIndex = (i + maps.length) % maps.length;
       scenario = maps[select.selectedIndex];
+      startingSeat=0;
       last[Number('beacons' in scenario)] = select.selectedIndex;
       objective.textContent = 'beacons' in scenario
         ? 'Hold ' + Math.ceil(scenario.beacons/2) + ' of ' + scenario.beacons + ' beacons for ' + HOLD_DAYS + ' dawns'
         : 'Defeat all rival kingdoms';
       showRecord();
       const below = 'underground' in scenario && scenario.underground.some(seat => seat === 0);
-      const canvas = mapPreview(scenario, below);
-      preview.replaceChildren(canvas);
+      const draw=(underground:boolean)=>{
+        const {canvas,towns}=mapPreview(scenario,underground);
+        const arena=h('div','start-sites');
+        arena.append(canvas);
+        towns.forEach(({x,y},i)=>{
+          const size=scenario.size;
+          if ((y>=size)!==underground) return;
+          const owner=i===startingSeat?0:i===0?startingSeat:i;
+          const site=button('♜','start-site',()=>{
+            startingSeat=i;
+            draw(underground);
+            showRecord();
+            preview.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus({preventScroll:true});
+          });
+          site.style.setProperty('--seat','#'+PLAYER_COLORS[owner].toString(16).padStart(6,'0'));
+          site.style.left=(x+.5)/size*100+'%';
+          site.style.top=(y%size-.5)/size*100+'%';
+          site.title=(owner?'Start here':'Your town')+' · '+(underground?'Underground':'Surface')+' · '+(i+1);
+          site.setAttribute('aria-label',site.title);
+          site.setAttribute('aria-pressed',String(!owner));
+          arena.append(site);
+        });
+        const old=preview.querySelector('.start-sites');
+        if (old) old.replaceWith(arena);
+        else preview.prepend(arena);
+      };
+      preview.replaceChildren();
+      draw(below);
       if ('levels' in scenario && scenario.levels === 2) {
         let underground = below;
         const toggle = button('', 'preview-layer', () => {
           underground = !underground;
-          preview.querySelector('canvas')!.replaceWith(mapPreview(scenario, underground));
+          draw(underground);
           updateLayer();
         });
         function updateLayer() {
-          toggle.textContent = underground ? '⇅ Underground' : '⇅ Surface';
+          toggle.textContent = underground ? '↑ Surface' : '↓ Underground';
           toggle.title = underground ? 'View surface' : 'View underground';
         }
         updateLayer();
@@ -87,7 +115,7 @@ export function showSetup(
       }
       const extra =
         'levels' in scenario ? (scenario.levels === 2 ? ' · Ships · Underground' : ' · Ships · Islands') : '';
-      info.textContent = `${scenario.size} × ${scenario.size} · ${canvas.dataset.rivals} AI${extra}`;
+      info.textContent = `${scenario.size} × ${scenario.size} · ${preview.querySelector('canvas')!.dataset.rivals} AI${extra}`;
     }
     const prev = button('‹', 'cycle', () => chooseMap(select.selectedIndex - 1));
     const next = button('›', 'cycle', () => chooseMap(select.selectedIndex + 1));
@@ -96,7 +124,7 @@ export function showSetup(
     select.onchange = () => chooseMap(select.selectedIndex);
     picker.append(prev, select, next);
     switchMode(0);
-    map.append(modes, picker, preview, info, objective);
+    map.append(modes, picker, preview, h('div','start-help','Choose a castle · You play blue'), info, objective);
 
     const side = h('section', 'campaign-party', '<h3>Faction</h3>');
     const factions = h('div', 'faction-strip');
@@ -191,7 +219,7 @@ export function showSetup(
     const back = button('‹ Back', 'realm-action', home);
     back.setAttribute('aria-label', 'Back');
     const start = button('Start Game', 'realm-action gilded', () => {
-      startGame({ scenario, difficulty, faction: hero.faction, heroId: hero.id });
+      startGame({ scenario, difficulty, faction: hero.faction, heroId: hero.id, startingSeat });
     });
     const footer = h('footer');
     footer.append(back, start);

@@ -78,6 +78,8 @@ export const SERAPH_HEAL_HP = 100;
 export const ABILITY_TEXT: Record<string, string> = {
   divineGrace: `Divine Grace · Heal or resurrect an allied stack once per battle · ${SERAPH_HEAL_HP} HP per living Seraph`,
   trueAim: 'True aim - no distance penalty',
+  piercingShot: 'Piercing Shot · One bolt hits every enemy along the firing line. Allies are safe.',
+  doubleShot: 'Double Shot · Fires twice at the same target if it survives. Uses one arrow per shot.',
   steadfast: 'Steadfast - take 15% less melee damage',
   fury: 'Fury - +25% damage below half starting strength',
   giantSlayer: 'Giant slayer - +20% damage against large creatures',
@@ -108,8 +110,8 @@ const list: CreatureDef[] = [
   },
   {
     id: 'archer', name: 'Archer', plural: 'Archers', faction: 'haven', tier: 2,
-    attack: 4, defense: 3, minDmg: 2, maxDmg: 4, hp: 7, speed: 4, initiative: 9, shots: 10,
-    growth: 12, cost: { gold: 50 }, power: 140, abilities: [],
+    attack: 4, defense: 3, minDmg: 3, maxDmg: 5, hp: 10, speed: 4, initiative: 9, shots: 10,
+    growth: 12, cost: { gold: 50 }, power: 190, abilities: [],
     model: { kind: 'biped', scale: 0.9, body: 0x3e7a3a, legs: 0x4a3a2a, skin: SKIN, head: 'hood', headColor: 0x2f5f2c, weapon: 'bow' },
   },
   {
@@ -196,8 +198,8 @@ const list: CreatureDef[] = [
   },
   {
     id: 'longbow', name: 'Elven Archer', plural: 'Elven Archers', faction: 'sylvan', tier: 2,
-    attack: 5, defense: 2, minDmg: 2, maxDmg: 4, hp: 5, speed: 5, initiative: 11, shots: 12,
-    growth: 10, cost: { gold: 65 }, power: 160, abilities: [],
+    attack: 5, defense: 2, minDmg: 3, maxDmg: 5, hp: 8, speed: 5, initiative: 11, shots: 12,
+    growth: 10, cost: { gold: 65 }, power: 260, abilities: ['doubleShot'],
     model: { kind: 'biped', scale: .95, body: 0x286044, skin: 0xebbe97, head: 'hood', weapon: 'bow', headColor: 0x104330 },
   },
   {

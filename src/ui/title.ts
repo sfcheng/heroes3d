@@ -134,6 +134,18 @@ export function showMainMenu(getApp: () => Promise<App>) {
         root.remove();
       });
     });
+    const arena = button('Battle Arena','realm-action',async () => {
+      const ready = await prepare('Preparing the arena…', () => Promise.all([getApp(), import('./arena')]));
+      if (!ready) return;
+      const [app, menu] = ready;
+      root.style.display = 'none';
+      try {
+        await menu.playArena(app);
+      } finally {
+        root.style.display = '';
+        arena.focus();
+      }
+    });
     const trials = button('Battle Trials', 'realm-action', async () => {
       const ready = await prepare('Preparing trials…', () => Promise.all([getApp(), import('./trials')]));
       if (!ready) return;

@@ -35,7 +35,7 @@ for (const [i, f] of FACTIONS.entries()) {
     assert.equal(u.baseId, c.id);
     assert.equal(u.tier, c.tier);
     assert(u.attack > c.attack && u.defense > c.defense && u.hp > c.hp && u.power > c.power);
-    assert.equal(new Set(u.abilities).size, c.abilities.length + 1);
+    assert.equal(new Set(u.abilities).size, c.abilities.length + (u.id === 'marksman' ? 2 : 1));
     for (const rank of [c, u]) {
       assert.equal(rank.abilities.includes('noRetaliation'), ['hellhound', 'sprite', 'vampire'].includes(c.id), rank.id);
     }
@@ -170,6 +170,12 @@ for (const [i, f] of FACTIONS.entries()) {
   const battle = new Combat({ att: side('marksman'), def: side('dragon'), terrain: 0, town: false }, { s: 1 });
   const [a, b] = battle.units;
   assert(!battle.longRange(a, b));
+  const volley = () => battle.forecast(a, b).damage;
+  const royalVolley = volley();
+  a.def = CREATURES.sharpshooter;
+  assert(!battle.longRange(a, b));
+  assert(volley() * a.def.growth > royalVolley * CREATURES.marksman.growth, 'Sylvan weekly volley');
+  assert.equal(a.def.cost.gold, 95);
   a.def = CREATURES.archer;
   assert(battle.longRange(a, b));
   a.count = 8;

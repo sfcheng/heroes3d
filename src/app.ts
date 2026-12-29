@@ -19,6 +19,8 @@ import { mapAction, mapCursors } from './ui/adventureCursors';
 import boatIcon from './art/boat.webp';
 import { levelUpDialog } from './ui/levelUp';
 import { Hud } from './ui/hud';
+import { openJournal } from './ui/journal';
+import { atlas } from './ui/atlas';
 import { showMainMenu } from './ui/title';
 import { showGameMenu } from './ui/menu';
 import { showControls } from './ui/guide';
@@ -53,6 +55,7 @@ export class App {
   constructor(canvas: HTMLCanvasElement) {
     this.engine = new Engine(canvas);
     this.engine.inputEnabled = () => !modalOpen() && !this.inTown;
+    this.engine.covered = modalOpen;
     this.hud = new Hud(this);
   }
 
@@ -207,7 +210,7 @@ export class App {
       spoils: spoilsDialog,
       artifactFound: (hero, id) => {
         sfx('artifact');
-        return showArtifact(id, hero.name);
+        return showArtifact(id, hero.name,hero.artifacts);
       },
       levelUp: (hero, lu) => levelUpDialog(hero, lu),
       message: (title, text) => message(title, text),
@@ -335,6 +338,31 @@ export class App {
     this.hud.update();
   }
 
+  locate(x:number,y:number) {
+    this.adv.focus(x,y);
+    this.listen();
+    this.hud.update();
+  }
+
+  previewSite({x,y}: {x:number;y:number}) {
+    if (this.busy || this.inTown) return;
+    this.adv.focus(x,y);
+    const hero = this.hero;
+    if (hero) {
+      const map = this.game.state.map, door = this.game.objAt(x,y);
+      if (map.terrain[y*map.w+x]===T_STAIRS && levelAt(map,hero.y)===levelAt(map,y)) y=pairedY(map,y);
+      const path = door?.type==='door' && door.doorMode!=='exit' ? this.game.doorPath(hero,door)
+        : this.game.adventurePath(hero,x,y);
+      if (path?.length) {
+        this.dests.set(hero.id,{x,y});
+        this.planned = path;
+        this.adv.showPath(path,this.route?.today ?? 0);
+      } else this.hud.log('No clear route. Previous destination kept.');
+    }
+    this.listen();
+    this.hud.update();
+  }
+
   private tileClick(x: number, y: number) {
     if (this.busy || this.inTown) return;
     const g = this.game;
@@ -444,6 +472,8 @@ export class App {
       case 'KeyH': if (this.hero) this.openHero(this.hero); break;
       case 'KeyB': this.mapBook(); break;
       case 'KeyK': kingdom(this); break;
+      case 'KeyJ': void openJournal(this); break;
+      case 'KeyG': void atlas(this); break;
       case 'Backspace': e.preventDefault(); this.cancelRoute(); break;
       case 'KeyT': {
         const t = this.game.townsOf(0)[0];
@@ -628,6 +658,7 @@ export class App {
     this.hud.log(`Month ${d.month}, week ${d.week}, day ${d.day} dawns.`);
     if (d.day === 1) {
       await weekReport(this, d.month, d.week);
+      this.save();
     }
     this.select(this.hero ?? this.game.activeHeroesOf(0)[0] ?? null);
   }

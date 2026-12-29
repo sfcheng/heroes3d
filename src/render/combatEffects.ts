@@ -331,6 +331,21 @@ export class CombatEffects extends THREE.Group {
 
   // A stack looses a short, staggered volley. All paths converge at the
   // contact frame and the shafts follow their trajectory through the arc.
+  piercingBolt(from: Vec, to: Vec) {
+    const life = .23 + from.distanceTo(to) * .055;
+    const path = (k: number) => between(from, to, k);
+    const bolt = arrowArt(false);
+    bolt.scale.setScalar(1.24);
+    this.run(life, k => {
+      bolt.position.copy(path(k));
+      bolt.lookAt(path(k + .01));
+      this.illuminate(bolt.position, 0xffbe56, 1.7);
+    }, bolt);
+    this.ribbon(0xffba48, life, .105, (u, k) => path(Math.max(0, k - (1 - u) * .29)), k => Math.min(1, k * 10));
+    this.sparks(from, 0xffda82, 24, .5, life, 'wake', 0, path);
+    return life;
+  }
+
   private volley(from: Vec, to: Vec, count: number, magic: boolean) {
     const distance = from.distanceTo(to);
     const duration = 0.24 + distance * 0.04;
@@ -508,9 +523,37 @@ export class CombatEffects extends THREE.Group {
     }
   }
 
-  // Branches share an exact joint with the main channel. Successive
-  // discharges retrace the strike with fresh small-scale deviations.
-  private lightning(at: Vec) {
+  restore(at: Vec) {
+    this.stamp('heal', at, 0x84fff3, .68, .78, {rise:.8});
+    this.sparks(floor(at), 0x66ffd8, 24, .69, .83, 'rise');
+  }
+
+  rupture(at: Vec, delay: number) {
+    this.cloud('ash', k=>offset(at,0,k*.7,0),1.3,.76,delay);
+    this.stamp('glint',floor(at),0xff954a,.61,1.6,{ground:true,angle:Math.PI/2,aspect:.21,delay});
+    for (let i=0;i<4;i++) {
+      const shard=new THREE.Mesh(rockGeometry().clone(),BAKED_MATERIAL.clone());
+      const lean=(i%2 ? 1:-1)*(.14+Math.random()*.36);
+      const height=.8+Math.random()*.9;
+      this.run(.77,k=>{
+        const rise=Math.min(1,k*6);
+        const fall=Math.max(0,(k-.3)/.7);
+        shard.position.copy(offset(at,lean*k,.44*height*(rise-fall*fall),i*.26-.4));
+        shard.rotation.set(.21*Math.sin(i),i,lean*(1-k));
+        shard.scale.set(.34,height,.33).multiplyScalar(envelope(k));
+      },shard,delay+i*.018);
+    }
+  }
+
+  flare(at: Vec) {
+    const delay = Math.random()*.07;
+    this.cloud('fire', k => offset(at, 0, k*1.25, 0), 1.12, .58, delay);
+    this.sparks(at, 0xffba42, 16, .85, .53);
+    this.flash(at, 0xff7014, .95, .33);
+  }
+
+  // Branches share an exact joint with the main channel.
+  lightning(at: Vec, from?: Vec) {
     const bolt = (a: Vec, b: Vec, width: number, delay: number, steps: number, branches: boolean) => {
       const path = Array.from({ length: steps + 1 }, (_, i) => {
         const f = i / steps;
@@ -550,7 +593,8 @@ export class CombatEffects extends THREE.Group {
         }
       }
     };
-    for (let j = 0; j < 2; j++) bolt(offset(at, j ? 0.32 : -0.34, 7.45, -0.23), at, j ? 0.076 : 0.102, j * 0.115, 53, true);
+    if (from) bolt(from, at, .084, 0, 28, true);
+    else for (let j = 0; j < 2; j++) bolt(offset(at, j ? 0.32 : -0.34, 7.45, -0.23), at, j ? 0.076 : 0.102, j * 0.115, 53, true);
     for (let i = 0; i < 6; i++) {
       const a = (i * tau) / 6;
       bolt(at, offset(floor(at), Math.sin(a) * 0.88, 0, Math.cos(a) * 0.88), 0.063, 0.053, 10, false);
@@ -666,12 +710,28 @@ export class CombatEffects extends THREE.Group {
 
   /** Returns the time until impact, separate from the lingering effect. */
   spell(from: Vec, at: Vec, s: SpellDef) {
-    if (s.id === 'bolt') {
+    if (s.id==='fault') {
+      this.stamp('seal',floor(at),s.color,.63,1.9,{ground:true,spin:-.8});
+      this.sparks(at,s.color,32,.95,.38,'pull');
+      return .3;
+    }
+    if (s.id==='tide') {
+      for (let i=0;i<3;i++) {
+        this.stamp('seal',floor(at),s.color,.95,1.18,{ground:true,spin:.8,grow:3.5,delay:i*.14});
+        this.stamp('aura',at,0x4dbdff,.73,2.6,{rise:.5,gain:.5,delay:i*.1});
+      }
+      return .54;
+    }
+    if (s.id === 'bolt' || s.id === 'chain') {
       this.stamp('seal', floor(at), arcane, 0.53, 1.59, { ground: true, spin: 0.94 });
       this.sparks(at, arcane, 23, 0.79, 0.2, 'pull');
       return 0.175;
     }
     if (s.id === 'meteor') return this.implode(at);
+    if (s.id === 'sunburst') {
+      this.stamp('seal', floor(at), s.color, .82, 3.6, {ground:true, spin:.64});
+      return this.comet(from, at, s.color, true);
+    }
     if (s.id === 'fireball') return this.comet(from, at, 0xff6514, true);
     if (s.id === 'arrow') return this.volley(from, at, 1, true);
     this.blessing(at, s);

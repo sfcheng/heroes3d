@@ -79,6 +79,8 @@ export function buildingsFor(f: FactionId): BuildingDef[] {
     { id: 'guild1', name: 'Mage Guild I', desc: 'Teaches level 1 spells and restores mana.', cost: { gold: 2000, wood: 5, ore: 5 }, requires: [], guild: 1 },
     { id: 'guild2', name: 'Mage Guild II', desc: 'Teaches level 2 spells.', cost: { gold: 1000, wood: 5, ore: 5, [r1]: 3, [r2]: 3 }, requires: ['guild1'], guild: 2 },
     { id: 'guild3', name: 'Mage Guild III', desc: 'Teaches level 3 spells.', cost: { gold: 1000, wood: 5, ore: 5, [r1]: 5, [r2]: 5 }, requires: ['guild2'], guild: 3 },
+    { id: 'guild4', name: 'Mage Guild IV', desc: 'Teaches Town Portal.', cost: { gold: 2000, wood: 5, ore: 5, [r1]: 7, [r2]: 7 }, requires: ['guild3'], guild: 4 },
+    { id: 'guild5', name: 'Mage Guild V', desc: 'Teaches Fly and Dimension Door.', cost: { gold: 3000, wood: 5, ore: 5, [r1]: 9, [r2]: 9 }, requires: ['guild4'], guild: 5 },
   ];
   cr.forEach((c, i) => {
     out.push({

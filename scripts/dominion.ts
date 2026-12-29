@@ -79,7 +79,7 @@ for (const option of ['gold','rescue','full','retreat']) {
     assert.deepEqual(guardArmy(saved.objects.find(o=>o.id===m.id)!).filter(Boolean),survivors.filter(Boolean));
   } else assert.equal(await g.fightMonster(h,m),false);
   assert.equal(offers,retreat?0:1);
-  assert.equal(g.human.res.gold,gold+(option==='full'||option==='gold'?prize.gold:0));
+  assert.equal(g.human.res.gold,gold+(retreat?0:800)+(option==='full'||option==='gold'?prize.gold:0));
   assert.equal(armyCount(h.army),retreat?0:count+(option==='rescue'?prize.n:0));
 }
 console.log('Warband retreat, rewards and full armies OK');

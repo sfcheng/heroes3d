@@ -64,7 +64,32 @@ export function carveCaverns(map: GameMap, shafts: Point[], outposts: Point[], l
 
   const [nw, n, ne, e, se, s, sw, west] = doors;
   const tunnel = (...points: XY[]) => run(voids, 3.6, ...points);
-  if (layout === 'corsair') {
+  if (layout === 'tideglass') {
+    // Two loops joined at the waist. Bypass the lake by sea or fight for its isthmus.
+    tunnel(nw, at(26,11), n, at(75,15), ne, at(66,34), at(50,50), at(31,35), nw);
+    tunnel(sw, at(27,91), s, at(72,92), se, at(64,64), at(50,50), at(32,66), sw);
+    tunnel(west, at(18,37), nw);
+    tunnel(west, at(19,70), sw);
+    tunnel(e, at(85,37), ne);
+    tunnel(e, at(86,72), se);
+    carve(voids, at(50,50), 29, 12, -.11);
+    carve(water, at(50,50), 24, 9, -.11);
+    run(fire, 3, at(39,10), at(42,26), at(43,39), at(61,37));
+    run(fire, 3, at(58,90), at(56,73), at(49,63), at(34,64));
+  } else if (layout === 'meridian') {
+    // Three crossings of a north-south fault. The two outer bridges lead to surface beacons.
+    tunnel(nw, at(13,32), west, at(23,59), sw);
+    tunnel(ne, at(77,39), e, at(87,69), se);
+    tunnel(nw, at(38,28), n, at(65,21), ne);
+    tunnel(sw, at(35,78), s, at(64,69), se);
+    tunnel(west, at(37,48), at(50,50), at(64,53), e);
+    tunnel(at(38,28), at(37,48), at(35,78));
+    tunnel(at(65,21), at(64,53), at(64,69));
+    run(voids, 8, at(50,9), at(53,36), at(48,60), at(50,91));
+    run(fire, 5, at(50,9), at(53,36), at(48,60), at(50,91));
+    carve(water, at(31,48), 6, 12, -.4);
+    carve(water, at(70,52), 6, 12, -.4);
+  } else if (layout === 'corsair') {
     // The dry smugglers' ring connects every island. Two shortcuts cross the inland lagoon.
     tunnel(nw, at(25,12), n, at(70,11), ne, at(91,33), e, at(75,62), se);
     tunnel(se, at(71,93), s, at(33,85), sw, at(13,69), west, at(11,37), nw);

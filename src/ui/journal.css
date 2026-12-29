@@ -1,0 +1,31 @@
+.journal header,.journal-tools {display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.journal header {color:var(--gold);font:bold 16px Georgia,serif}
+.journal header small,.journal-tools small {margin-left:auto;font:13px system-ui;color:#d4c6ad}
+.journal .contracts,.discoveries {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+.journal button {cursor:pointer}
+.journal button:is(:hover,:focus-visible,[aria-pressed=true]) {border-color:#ffd779;background-color:#4f3821}
+.contract,.journal-row {display:flex;align-items:center;gap:10px;padding:10px;text-align:left;border-radius:5px;border:1px solid #705537;color:#f8ead0;background:#1d160f;font:14px system-ui}
+.contract {background:linear-gradient(115deg,#d7923622,transparent),#211c16}
+.contract .atlas-icon {width:52px}
+.contract small,.journal-row small {display:block;font-size:12px;color:#cebea7;margin:3px 0}
+.contract.complete span span {color:var(--good)}
+.contract .cost {margin-right:5px}
+.discoveries {grid-template-columns:repeat(2,minmax(0,1fr));overflow:auto;max-height:min(42vh,370px);scrollbar-width:thin;align-content:start}
+.discoveries>p {grid-column:1/-1;text-align:center;padding:28px}
+.journal-row {padding:6px 9px;min-height:62px;gap:8px}
+.journal-row :is(.artifact-art,.atlas-icon,img) {height:48px;width:48px;flex:none;border-radius:4px}
+.journal-row .danger {color:#ffb395}
+.journal-eta {font-size:13px;white-space:nowrap;color:#f6d28e;margin-left:auto}
+.discoveries.history {grid-template-columns:1fr;gap:5px}
+.journal:has(.history) .route-hint {display:none}
+.history .journal-row {border-left:3px solid #69ad96;padding-inline:12px;overflow-wrap:anywhere}
+.history .setback {border-left-color:#db7259;background:#381e19;color:#ffb395}
+.history .journal-eta {text-align:right}
+@media(max-width:745px) {
+ .discoveries {grid-template-columns:1fr}
+ .journal .contracts {grid-template-columns:1fr;gap:4px}
+ .contract {padding:5px 8px}
+ .contract>span {display:grid;grid-template-columns:1fr auto;flex:1}
+ .contract small {grid-area:2/1/3/3}
+ .journal-tools small {display:none}
+}

@@ -158,6 +158,10 @@ small { color: var(--muted); font-size: 12px; }
 .realm-row small { display: block; }
 .realm-row img { width: 42px; border-radius: 3px; }
 .realm-town { display: flex; }
+.watch-alert {display:flex;align-items:center;gap:10px;width:100%;border-color:#c86642;text-align:left;color:#ffc19c}
+.watch-alert img {width:48px;border-radius:4px}
+.watch-alert small {display:block}
+.town-alert {position:absolute;top:-2px;left:-2px;border-radius:50%;font:bold 17px/20px Georgia; width:20px;color:white;background:#a71f12;border:1px solid #ffd57a;box-shadow:0 1px 4px #150501}
 .realm-town .atlas-icon { width: 42px; }
 .realm-rivals { display: flex; flex-wrap: wrap; gap: 15px; }
 .realm-rivals span { padding-left: 6px; border-left: 5px solid; }
@@ -197,7 +201,15 @@ small { color: var(--muted); font-size: 12px; }
   border-radius:6px; padding:8px 11px; box-shadow:0 3px 14px #0008,inset 0 0 0 3px #10171b;
   background:linear-gradient(125deg,#24393af7,#0b111bf5 85%); }
 .dominion button {cursor:pointer; border:0; color:#eadfca; background:none; padding:0;}
-.dominion-title {width:100%; display:flex; gap:12px; align-items:center; justify-content:space-between; font:13px 'Segoe UI',sans-serif;}
+.dominion-header {display:flex; gap:6px; align-items:center;}
+.dominion-title {flex:1; display:flex; gap:8px; align-items:center; min-height:32px; font:13px 'Segoe UI',sans-serif;}
+.dominion-title span {margin-left:auto;}
+.dominion-title svg {width:20px; height:20px; fill:none; stroke:#ffdf9c; stroke-width:2.5; stroke-linecap:round; stroke-linejoin:round;}
+.dominion-title[aria-expanded=false] svg {transform:rotate(180deg);}
+.dominion.collapsed {min-width:0; padding-block:2px;}
+.dominion .dominion-rules {font:21px/1 'Segoe UI Symbol',sans-serif; width:32px; height:32px; color:#ffdf9c; border-radius:4px;}
+.dominion .dominion-rules:hover {background:#ffda8721;}
+.dominion button:focus-visible {outline:2px solid #ffdf9c; outline-offset:1px;}
 .dominion-title b {font:18px Georgia,serif; color:#ffdf9c;}
 .dominion-title:hover b {text-decoration:underline;}
 .beacon-row {display:grid; grid-auto-flow:column;grid-auto-columns:1fr; gap:2px; margin:5px 0;}
@@ -211,7 +223,8 @@ small { color: var(--muted); font-size: 12px; }
 .dominion.danger {border-color:#f57852; background:linear-gradient(120deg,#551d11f5,#120b0afa);}
 @media (max-width:660px) {
   .dominion { min-width:0; width:200px; padding:6px; }
-  .dominion-title { flex-wrap:wrap; gap:2px; }
+  .dominion-title { flex-wrap:wrap; gap:2px 6px; }
+  .dominion-title span {margin-left:26px;}
   .dominion .beacon-link {font-size:0; padding:4px 0; gap:0;}
 }
 .route-card, .realm-warning {
@@ -224,6 +237,8 @@ small { color: var(--muted); font-size: 12px; }
 .realm-warning { color: #ffc17e; }
 .route-card:empty, .realm-warning:empty, .in-town .plans { display: none; }
 .known-skill small { display: block; }
+.mini-wrap {position:relative;align-self:flex-end;display:flex;flex:none}
+.mini-wrap .expand-map {position:absolute;top:3px;right:3px;font:22px/26px 'Segoe UI Symbol',sans-serif;padding:0 4px;background:#0e1c25eb}
 .minimap {
   width: 232px; height: 232px;
   flex: none;
@@ -665,6 +680,8 @@ button.commander-frame > span {display:flex;align-items:center;justify-content:c
 .rctl input { width: 100%; margin-inline: 0; accent-color: var(--gold); pointer-events: auto; }
 .guild-row { display: flex; align-items: stretch; gap: 8px; margin-bottom: 8px; clear: both; flex-wrap: wrap; }
 .guild-level { width: 70px; color: var(--gold); align-self: center; }
+.wisdom-required {color:#ffc782; font-size:13px; flex:1 0 calc(100% - 80px); align-self:center;}
+.spell-card.wisdom-locked .spell-art {filter:grayscale(.85); opacity:.65;}
 .guild-book { float: right; }
 .spell-card {
   display: grid; grid-template-columns: auto 1fr auto; gap: 2px 8px; align-items: center;

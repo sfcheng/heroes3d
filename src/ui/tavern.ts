@@ -43,7 +43,7 @@ function offerCard(g: Game, town: Town, offer: Offer, error: string | null, hire
       profile.append(h('div', 'tavern-spell',
         `${spellIcon(id)}<span><b>${spell.name}</b> · ${spell.mana} mana<br>${spellDesc(spell, values[2], skills)}</span>`));
     }
-    for (const id of hero?.artifacts ?? []) profile.append(artifactButton(id));
+    if (hero) for (const id of hero.artifacts) profile.append(artifactButton(id,hero.artifacts));
     void dialog<void>({ title: d.name, body: profile, escape: undefined,
       buttons: [{ label: 'Close', value: undefined, primary: true }] });
   };

@@ -27,6 +27,8 @@ const skills: SkillDef[] = [
   { id: 'luck', name: 'Luck', effect: 'Luck', step: 1, unit: '', desc: 'Each point gives troops a 10% chance to deal double damage.' },
   { id: 'sorcery', name: 'Sorcery', effect: 'Spell damage', step: 15, unit: '%', desc: 'Your hero deals more damage with single-target and area spells.' },
   { id: 'wisdom', name: 'Enlightenment', effect: 'Experience gained', step: 15, unit: '%', desc: 'Your hero earns more experience from battles and rewards.' },
+  // The original "wisdom" key is Enlightenment in existing saves and hero templates.
+  { id: 'spellWisdom', name: 'Wisdom', effect: 'Max spell level', step: 1, unit: '', desc: 'Learn higher-level battle and adventure spells at Mage Guilds. Basic unlocks III, Advanced IV and Expert V.' },
 ];
 export const SKILL_LIST = skills;
 export const SKILLS: Record<string, SkillDef> = Object.fromEntries(skills.map((s) => [s.id, s]));

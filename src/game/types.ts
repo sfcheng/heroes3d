@@ -74,11 +74,19 @@ export interface Town {
   built: boolean;
   avail: Record<string, number>;
   garrison: Army;
-  /** Spells offered by each mage guild level. */
+  /** Random combat spells at levels I–III. Travel spells are derived from the guild level. */
   spells: string[][];
 }
 
+export const EDICTS = ['works','trade','study','alchemy'] as const;
+export type Edict = typeof EDICTS[number];
+
 export interface Player {
+  contracts?: Partial<Record<import('./expeditions').Contract, number>>;
+  edict?: Edict;
+  /** The last week when a new decree took effect at dawn. */
+  edictWeek?: number;
+  pendingEdict?: Edict;
   id: number;
   name: string;
   color: number;
@@ -188,6 +196,9 @@ export interface EnemyTrail {
 }
 
 export interface GameState {
+  startingSeat?: number;
+  chronicle?: import('./chronicle').ChronicleEntry[];
+  caravans?: import('./caravans').Caravan[];
   dominion?: { owner: number; days: number };
   version: number;
   seed: number;

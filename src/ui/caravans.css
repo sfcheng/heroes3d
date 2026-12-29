@@ -1,0 +1,26 @@
+.caravan-targets,.freight-totals,.shipment,.caravan-targets button,.caravan-open {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.caravan-targets {justify-content:center}
+.caravan-targets .atlas-icon,.shipment .atlas-icon,.caravan-open .atlas-icon {width:48px}
+.caravan-targets .btn {text-align:left;padding:6px 12px}
+.caravan-targets button[aria-pressed=true] {border-color:#f4d990;box-shadow:inset 0 0 8px #ffc35d66;background:#594120}
+.caravan small,.shipment small,.caravan-open small {display:block;margin-top:3px}
+.manifest {display:grid;gap:4px;max-height:43vh;overflow:auto;margin:14px 0}
+.cargo-row {display:grid;grid-template-columns:52px minmax(140px,1fr) 36% 72px 56px;gap:9px;align-items:center;background:#140f0c99;border:1px solid #584229;padding:5px;border-radius:5px}
+.cargo-row input {width:100%;accent-color:#c09a47;cursor:pointer}
+.cargo-row output {text-align:right;font-variant-numeric:tabular-nums}
+.cargo-row small {display:flex;flex-wrap:wrap;gap:6px}
+.cargo-row .slot,.shipment .slot {width:48px;height:48px;cursor:help}
+.freight-totals>span {margin-left:auto;text-align:right}
+.freight-totals strong {color:#ffda89}
+.freight-totals .cost {margin-left:6px}
+.shipments {text-align:left}
+.shipment {padding:7px 10px;background:#10131288;border:1px solid #5d4c30;border-radius:5px;margin:5px 0}
+.shipment>span:nth-child(2) {margin-right:auto}
+.caravan-open {margin:0 auto 12px;text-align:left}
+@media(max-width:620px) {
+ .cargo-row {grid-template-columns:50px 1fr 66px 51px}
+ .cargo-row input {grid-area:2/1/3/-1}
+ .cargo-row small {gap:2px}
+ .freight-totals {justify-content:center}
+ .freight-totals>span {order:-1;width:100%;text-align:center}
+}

@@ -1,0 +1,28 @@
+.modal.wide:has(.atlas-board) {width:min(1000px,97vw);padding:16px;background:linear-gradient(155deg,#232b2d,#0e161c)}
+.modal:has(.atlas-board) .modal-buttons {margin-top:8px}
+.atlas-board {display:grid;grid-template-columns:auto minmax(245px,1fr);gap:14px}
+.atlas-map {width:min(65vw,625px,calc(92vh - 162px));min-width:240px}
+.atlas-map canvas {width:100%;display:block;border:1px solid #9d8253;touch-action:none;cursor:crosshair}
+.atlas-map canvas:active {cursor:grabbing}
+.atlas-tools,.atlas-filters,.atlas-commands {display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+.atlas-tools {margin-top:7px}
+.atlas-tools span {margin-right:auto;font:13px system-ui;color:#d4e6e0}
+.atlas-tools .btn {min-width:33px}
+.atlas-panel {display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;gap:10px;height:0;min-height:100%}
+.atlas-filters .btn {flex:auto}
+.atlas-filters .btn[aria-pressed=true] {background:#765322;color:#fff6cf;border-color:#ffe391}
+.atlas-sites {min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#a88545 #0b1218}
+.atlas-sites .atlas-site {display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:#10191d;color:#f4e6c6;cursor:pointer;padding:5px 8px;border:1px solid #394348;border-left:4px solid;border-radius:4px;margin-bottom:4px;font:14px system-ui}
+.atlas-site small {display:block;color:#c1c6c2;font-size:12px}
+.atlas-site:is(:hover,:focus-visible,[aria-pressed=true]) {background:#3c3726;border-color:#e1b56a}
+.atlas-site :is(i,img) {display:grid;place-items:center;width:46px;height:46px;border-radius:4px;font:25px 'Segoe UI Symbol',sans-serif}
+.atlas-panel>strong {color:#f8dc96;font:17px Georgia,serif}
+.atlas-commands .btn {flex:auto}
+@media(max-width:875px) {
+ .atlas-map {width:min(calc(97vw - 310px),calc(90vh - 145px))}
+}
+@media(max-width:620px) {
+ .atlas-board {grid-template-columns:minmax(0,1fr)}
+ .atlas-map {width:min(100%,400px);justify-self:center}
+ .atlas-panel {height:310px;min-height:0}
+}

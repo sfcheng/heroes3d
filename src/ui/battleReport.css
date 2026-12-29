@@ -1,0 +1,16 @@
+.battle-recap {display:grid;gap:4px;width:100%;max-width:480px;margin:8px auto 0;text-align:center}
+.battle-recap header {color:#d7c7a8;font-size:13px}
+.battle-report {text-align:left;background:#0d12188c;border:1px solid #715c3c;border-radius:5px}
+.battle-lines {max-height:clamp(100px,calc(92vh - 488px),320px);overflow:auto;overscroll-behavior:contain}
+.battle-report.enemy summary {color:#ffac93}
+.battle-report.enemy .damage-line i {background:linear-gradient(90deg,#a74321,#ffad85)}
+.modal:has(.battle-recap) {display:flex;flex-direction:column}
+.modal:has(.battle-recap) .modal-body {overflow:auto}
+.battle-report summary {cursor:pointer;padding:10px;color:#ffdd91}
+.battle-report summary:hover {color:#fff1bf}
+.battle-entry {display:flex;align-items:center;gap:10px;padding:6px 10px;border-top:1px solid #ae986a36}
+.battle-entry img,.battle-entry .atlas-icon {width:48px;aspect-ratio:1;border:1px solid #a98b59;border-radius:3px}
+.battle-entry>div {flex:1}
+.battle-entry small {display:block;margin-top:2px;font-size:13px}
+.damage-line {margin-top:5px;background:#080805;border-radius:3px;overflow:hidden}
+.damage-line i {display:block;background:linear-gradient(90deg,#a77225,#ffd266);height:4px}

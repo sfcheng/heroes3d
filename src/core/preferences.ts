@@ -26,3 +26,4 @@ export const graphics = choice('graphics', ['Performance', 'Balanced', 'Quality'
 export const battleSpeed = choice('battle-speed', ['1', '2', '4'] as const, '1');
 export const rivalMovement = choice('rival-movement', ['Normal', 'Fast', 'Instant'] as const, 'Normal');
 export const tips = choice('tips', ['Off', 'On'] as const, 'On');
+export const dominionPanel = choice('dominion-panel', ['Expanded', 'Collapsed'] as const, 'Expanded');

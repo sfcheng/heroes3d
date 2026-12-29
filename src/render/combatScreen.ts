@@ -24,13 +24,15 @@ import {
   type Hit,
 } from '../game/combat';
 import { aiAct, withdrawal } from '../game/combatAI';
+import { BattleLedger } from '../game/ledger';
+import { battleReport } from '../ui/battleReport';
 import { confirmWithdrawal, surrenderOffer, withdrawalSummary } from '../ui/withdrawal';
 import { earnedXp, heroStat, maxMana } from '../game/rules';
 import { NEUTRAL_COLOR, PLAYER_COLORS, T_DIRT, T_ROAD, T_SAND } from '../game/types';
 import { isSfx, sfx, type Sfx } from '../ui/audio';
 import { attacks, meleeCursor, spellCursor, type CombatCursor } from '../ui/combatCursors';
 import { contactSound, strikeSound, type StrikeSound } from '../ui/strikeSounds';
-import { bindDetails, dialog, h, hex, inspectCreature, uiRoot } from '../ui/dom';
+import { bindDetails, confirmDialog, dialog, h, hex, inspectCreature, uiRoot } from '../ui/dom';
 import { inspectOnHold } from '../ui/dialog';
 import { disposeSprite, floatText, OrbitCam, textSprite, type Engine, type View } from './engine';
 import { siegeCart, moatBanks, siegeSection, BAKED_MATERIAL, heroSpec, mat, Rig, rockGeometry, treeGeometry } from './models';
@@ -117,8 +119,11 @@ export class CombatScreen implements View {
   private btns: Record<string, HTMLButtonElement> = {};
 
   private trial = false;
+  private resolving = false;
+  readonly ledger:BattleLedger;
 
   constructor(engine: Engine, combat: Combat, humanSide: number) {
+    this.ledger = new BattleLedger(combat);
     const setup = combat.setup;
     this.engine = engine;
     engine.canvas.addEventListener('pointerleave', this.leaveField);
@@ -383,6 +388,15 @@ export class CombatScreen implements View {
       b.hidden = !this.c.heroes[humanSide];
     }
     mk('speed', 'Speed x1', 'Change animation speed', () => this.cycleSpeed());
+    mk('resolve', 'Finish', 'Resolve remaining turns from here', async () => {
+      const turn = this.pending;
+      if (!turn || this.trial || !(await dialog({
+        title:'Finish battle?', body:'The computer will play both sides from here. Losses and mana spent will count.',
+        escape:false,buttons:[{label:'Keep fighting',value:false,primary:true},{label:'Finish',value:true}],
+      })) || turn !== this.pending) return;
+      this.resolving = true;
+      this.commit(aiAct(this.c,turn.actor));
+    });
     bottom.append(this.logEl, this.barEl, buttons);
     this.infoEl = h('div', 'combat-info');
     this.el.append(top, this.infoEl, bottom);
@@ -512,7 +526,9 @@ export class CombatScreen implements View {
       const exit = h('button', 'btn', 'Exit');
       exit.onclick = () => this.commit([]);
       controls.replaceChildren(tip, exit);
-      this.logEl.textContent = 'Defeat all enemies in one action. Aim at different sides of a target.';
+      this.logEl.textContent = this.c.units[0].def.abilities.includes('piercingShot')
+        ? 'Defeat all enemies with one bolt. Aim to preview the firing line.'
+        : 'Defeat all enemies in one action. Aim at different sides of a target.';
       this.current = this.c.next([])!;
       const turn = this.playerTurn(this.current);
       this.turnStatus.innerHTML = `<small>One action</small><strong>${name}</strong>`;
@@ -529,19 +545,31 @@ export class CombatScreen implements View {
     }
   }
 
-  async run(): Promise<BattleResult> {
+  async run(arena = false): Promise<BattleResult> {
     const prev = this.engine.view;
     this.engine.setView(this);
     const c = this.c;
+    if (arena) {
+      this.btns.surrender.hidden = true;
+      const exit = this.btns.flee;
+      exit.textContent = 'Exit';
+      exit.title = 'Return to the arena';
+      exit.onclick = async () => {
+        if (!this.pending || !(await confirmDialog('Exit duel?', 'This duel will not be scored.', 'Exit', 'Resume'))) return;
+        if (c.flee(this.humanSide)) this.commit([]);
+      };
+    }
     const enemy = 1 - this.humanSide;
     let refused = false;
+    let skipped = 0;
     while (!c.over) {
       const pre: CEvent[] = [];
       const actor = c.next(pre);
-      await this.play(pre);
+      this.ledger.add(pre);
+      if (!this.resolving) await this.play(pre);
       if (!actor) break;
       this.current = actor;
-      this.refresh();
+      if (!this.resolving) this.refresh();
       const side = actor.kind === 'unit' ? actor.unit.side : actor.side;
       // Reassess between actions, even when several friendly stacks act in a row.
       const choice = !refused && withdrawal(c, enemy);
@@ -551,21 +579,32 @@ export class CombatScreen implements View {
         refused = true;
       }
       let ev: CEvent[];
-      if (side === this.humanSide && !this.auto) ev = await this.playerTurn(actor);
+      if (side === this.humanSide && !this.auto && !this.resolving) ev = await this.playerTurn(actor);
       else {
-        await this.engine.wait(0.3);
+        if (!this.resolving) await this.engine.wait(0.3);
         if (side === enemy && choice === 'flee' && c.flee(enemy)) break;
         ev = aiAct(c, actor);
       }
-      this.clearTiles();
-      await this.play(ev);
+      this.ledger.add(ev);
+      if (!this.resolving) {
+        this.clearTiles();
+        await this.play(ev);
+      } else if (++skipped >= 4000 && !c.over) {
+        // Extremely rare stalemates must not hang the browser.
+        if (!c.flee(0)) {
+          c.over = true;
+          c.winner = 1;
+        }
+      }
     }
     this.current = null;
     this.marker.visible = false;
     this.refresh();
     const result = c.result();
-    await this.engine.wait(0.94);
-    await this.showResult(result);
+    if (!arena || result.fled < 0) {
+      if (!this.resolving) await this.engine.wait(0.94);
+      if (!arena) await this.showResult(result);
+    }
     this.el.remove();
     this.engine.setView(prev);
     this.dispose();
@@ -704,13 +743,19 @@ export class CombatScreen implements View {
     return this.stackPos(u, u.x, u.y, rig.height * rig.root.scale.y * 0.34);
   }
 
-  private pick(e: PointerPosition) {
+  private pick(e: PointerPosition, inspect=false) {
     const ndc = new THREE.Vector2((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
     this.camera.updateMatrixWorld();
     this.raycaster.setFromCamera(ndc, this.camera);
     const ray = this.raycaster.ray;
     const point = new THREE.Vector3();
     if (!ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), point)) return null;
+    const x = Math.floor(point.x), y = Math.floor(point.z);
+    // Area spells aim at the floor. Animated wings and the anchor corner of a
+    // large creature must never shift an entire line of targets by one square.
+    if (!inspect && this.spell?.kind==='area') {
+      return x>=0 && y>=0 && x<CW && y<CH ? {x,y,pointer:e} : null;
+    }
     for (const hit of this.raycaster.intersectObjects(this.unitGroup.children, true)) {
       let o: THREE.Object3D | null = hit.object;
       while (o && o.userData.uid === undefined) o = o.parent;
@@ -724,8 +769,6 @@ export class CombatScreen implements View {
         if (this.c.walls[section]) return { x: WALL, y: section * 2, pointer: e };
       }
     }
-    const x = Math.floor(point.x),
-      y = Math.floor(point.z);
     // A ray between limbs can hit a vacant tile behind the model. Fill only
     // the central gaps for melee aiming, keeping a direct hit authoritative.
     const actor = this.pending?.actor;
@@ -805,7 +848,7 @@ export class CombatScreen implements View {
   onPointerDown(e: PointerEvent) {
     this.cam.pointerDown(e);
     if (e.button === 2) {
-      const tile = this.pick(e);
+      const tile = this.pick(e,true);
       const unit = tile && this.c.unitAt(tile.x, tile.y);
       if (unit) inspectOnHold(e, () => inspectCreature(unit.def.id));
     }
@@ -892,7 +935,11 @@ export class CombatScreen implements View {
 
   onClick(e: PointerEvent) {
     if (e.button !== 0 || !this.pending) return;
-    const hv = (this.hover = this.resolveHover(this.pick(e)));
+    // Commit the displayed forecast. A fresh mesh raycast between idle poses
+    // can otherwise hit a different stack at exactly the same screen position.
+    const displayed = e.pointerType!=='touch' && this.pointer &&
+      this.pointer.clientX===e.clientX && this.pointer.clientY===e.clientY;
+    const hv = displayed ? this.hover : this.resolveHover(this.pick(e));
     if (!hv) return;
     const p = this.pending,
       c = this.c;
@@ -980,13 +1027,29 @@ export class CombatScreen implements View {
         const extra = c.breathTarget(p.actor.unit, hv.target, hv.x, hv.y);
         if (extra) this.tint(extra.x, extra.y, extra.side === this.humanSide ? 0xff9933 : 0xff3020, 0.65, extra.size);
       }
-    } else if (hv.kind === 'shoot' || hv.kind === 'heroAttack') this.tint(hv.target.x, hv.target.y, 0xff3020, 0.6, hv.target.size);
+    } else if (hv.kind === 'shoot' || hv.kind === 'heroAttack') {
+      const line = hv.kind === 'shoot' && p.actor.kind === 'unit' && c.piercingLine(p.actor.unit, hv.target);
+      if (line) {
+        for (const i of line.cells) this.tint(i % CW, Math.floor(i / CW), 0xffd262, .42);
+        for (const {unit} of line.targets) this.tint(unit.x, unit.y, 0xff6828, .67, unit.size);
+      }
+      this.tint(hv.target.x, hv.target.y, 0xff3020, 0.6, hv.target.size);
+    }
     else if (hv.kind === 'cast') {
-      const r = this.spell!.kind === 'area' ? 1 : 0;
+      const s = this.spell!;
       const target = c.unitAt(hv.x,hv.y);
-      if (!r && target) return this.tint(target.x,target.y,this.spell!.color,0.6,target.size);
-      for (let dy = -r; dy <= r; dy++)
-        for (let dx = -r; dx <= r; dx++) this.tint(hv.x + dx, hv.y + dy, this.spell!.color, 0.6);
+      if (s.kind === 'area') {
+        for (const i of c.blastCells(s, hv.x, hv.y)) {
+          const x = i % CW, y = Math.floor(i / CW);
+          this.tint(x,y,c.unitAt(x,y)?.side === this.humanSide ? 0xff3020 : s.color, .62);
+        }
+        if (s.id === 'sunburst' && target) this.tint(target.x,target.y,0x52ffac,.5,target.size);
+      } else if (s.kind==='heal' && target) {
+        for(const {target:t} of c.spellHealing(this.humanSide,s,target)) this.tint(t.x,t.y,s.color,.72,t.size);
+      } else if (s.id === 'chain') {
+        c.spellHits(this.humanSide,s,hv.x,hv.y).forEach(({target:t},i) =>
+          this.tint(t.x,t.y,s.color,.84-i*.15,t.size));
+      } else if (target) this.tint(target.x,target.y,s.color,0.6,target.size);
     }
   }
 
@@ -996,14 +1059,22 @@ export class CombatScreen implements View {
     const casualties = (t: CUnit, damage: number) => t.count - Math.max(0, Math.ceil((unitHp(t) - damage) / t.def.hp));
     const hit = (t: CUnit, damage: number) => `${damage} damage · ${casualties(t, damage)} lost`;
     this.infoEl.classList.toggle('at-left', (this.pointer?.clientX ?? 0) > innerWidth / 2);
-    if (this.hover?.kind === 'cast' && this.spell?.kind === 'area') {
+    if (hv?.kind==='cast' && this.spell?.kind==='heal') {
+      const heals=c.spellHealing(this.humanSide,this.spell,c.unitAt(hv.x,hv.y)!);
+      this.infoEl.innerHTML='<b>'+this.spell.name+'</b>'+heals.map(({target,amount,raised})=>
+        `<div class="predict"><img src="${creaturePortrait(target.def.id)}" alt="">
+        <div>${unitName(target)}<small>+${amount} HP${raised?' · '+raised+' raised':''}</small></div></div>`).join('');
+      this.infoEl.style.display='block';
+      return;
+    }
+    if (this.hover?.kind === 'cast' && (this.spell?.kind === 'area' || this.spell?.id === 'chain')) {
       const spell = this.spell;
-      const hits = this.c.areaTargets(this.hover.x, this.hover.y);
-      this.infoEl.innerHTML = '<b>' + spell.name + '</b>' + (hits.length ? hits.map(target => {
-        const damage = this.c.spellPower(this.humanSide, spell, target);
+      const hits = c.spellHits(this.humanSide,spell,this.hover.x,this.hover.y);
+      const safe = spell.id === 'sunburst' && c.unitAt(this.hover.x,this.hover.y);
+      this.infoEl.innerHTML = '<b>' + spell.name + '</b>' + (safe ? '<div>Safe · ' + unitName(safe) + '</div>' : '') + (hits.length ? hits.map(({target,damage},i) => {
         const ally = target.side === this.humanSide;
         return `<div class="predict ${ally ? 'err' : ''}"><img src="${creaturePortrait(target.def.id)}" alt="">
-          <div>${ally ? '⚠ Friendly fire' : unitName(target)}<small>${hit(target, damage)}</small></div></div>`;
+          <div>${ally ? '⚠ Friendly fire' : (spell.id === 'chain' ? (i+1)+' · ' : '') + unitName(target)}<small>${hit(target, damage)}</small></div></div>`;
       }).join('') : '<div>No targets</div>');
       this.infoEl.style.display = 'block';
       return;
@@ -1040,7 +1111,11 @@ export class CombatScreen implements View {
       const f = c.forecast(a, u, hv.kind === 'attack' ? { x: hv.x, y: hv.y, cost: this.reach.get(hv.y * CW + hv.x)?.cost ?? 0 } : undefined);
       const lo = Math.round(c.damage(f.a, u, f.options, 'min')), hi = Math.round(c.damage(f.a, u, f.options, 'max'));
       const range = (l: number, h: number) => l === h ? String(l) : l + '–' + h;
-      forecast = `<strong>${range(lo, hi)}</strong> damage · <strong>${range(casualties(u, lo), casualties(u, hi))}</strong> lost`;
+      const twice = f.shots === 2 && lo < unitHp(u);
+      const hits = twice ? 2 : 1;
+      forecast = `<strong>${range(lo, hi)}</strong> ${twice ? 'per shot' : 'damage'} · <strong>${range(casualties(u, lo * hits), casualties(u, hi * hits))}</strong> lost`;
+      if (twice) effectsText += '<span>Double Shot · ' + (hi >= unitHp(u) ? 'Up to 2 arrows' : '2 arrows') + '</span>';
+      else if (f.shots === 1 && a.def.abilities.includes('doubleShot')) effectsText += '<span>Last arrow</span>';
       if (hv.kind === 'attack') {
         if (a.def.abilities.includes('doubleStrike')) effectsText += '<span>First of two strikes</span>';
         if (f.ally) effectsText += `<span>Flank +${FLANK}% · ${unitName(f.ally)}</span>`;
@@ -1059,6 +1134,15 @@ export class CombatScreen implements View {
       }
       if (hv.kind === 'shoot' && c.longRange(a, u)) {
         forecast = '<strong style="color:#ffbf61">↓ Distance −50%</strong><br>' + forecast;
+      }
+      const line = hv.kind === 'shoot' && c.piercingLine(a, u);
+      if (line) {
+        effectsText += `<span>Piercing Shot · ${line.targets.length} ${line.targets.length === 1 ? 'target' : 'targets'}</span>`;
+        for (const {unit} of line.targets) {
+          if (unit === u) continue;
+          const damage = c.forecast(a, unit).damage;
+          effectsText += `<span>${unitName(unit)} · ~${damage} dmg · ~${casualties(unit, damage)} lost</span>`;
+        }
       }
     } else if (p && hv && hv.kind === 'heroAttack' && hv.target === u) {
       forecast = hit(u, c.heroDamage(this.humanSide));
@@ -1148,6 +1232,7 @@ export class CombatScreen implements View {
     const p = this.pending;
     const mine = !!p;
     this.btns.wait.disabled = !mine || !c.canWait(p!.actor);
+    this.btns.resolve.disabled = !mine;
     this.btns.defend.disabled = !mine || p!.actor.kind !== 'unit';
     this.btns.spell.disabled = !mine || p!.actor.kind !== 'hero';
     const seraph = p?.actor.kind === 'unit' && p.actor.unit.def.abilities.includes('divineGrace') ? p.actor.unit : null;
@@ -1194,6 +1279,8 @@ export class CombatScreen implements View {
   }
 
   private async play(events: CEvent[]) {
+    // A single action can contain several impacts from the same projectile.
+    const bolts = events.filter((e): e is Extract<CEvent, {t:'strike'}> => e.t === 'strike' && !!e.bolt);
     for (const e of events) {
       switch (e.t) {
         case 'log':
@@ -1237,7 +1324,8 @@ export class CombatScreen implements View {
           await this.animMove(e.uid, e.path, e.fly);
           break;
         case 'strike':
-          await this.animStrike(e);
+          if (!e.bolt) await this.animStrike(e);
+          else if (e === bolts[0]) await this.animPiercingShot(bolts);
           break;
         case 'heroStrike': {
           const target = this.units.get(e.uid);
@@ -1280,6 +1368,7 @@ export class CombatScreen implements View {
           if (e.from !== undefined) await this.animGrace(e.from, e.uid, e.raised === e.left);
           const uv = this.units.get(e.uid);
           if (uv) {
+            if (e.from===undefined && e.spring===undefined) this.fx.restore(this.centerOf(uv));
             this.float(uv, `+${e.amount} HP${e.raised ? ` · +${e.raised} raised` : ''}`, '#7dff9a');
             this.setLabel(uv, e.left);
           }
@@ -1417,6 +1506,27 @@ export class CombatScreen implements View {
     }
   }
 
+  private async animPiercingShot(hits: Extract<CEvent, {t:'strike'}>[]) {
+    const a = this.units.get(hits[0].from)!;
+    const { endX, endY } = hits[0].bolt!;
+    const end = new THREE.Vector3(endX, .58, endY);
+    const strike = strikeSound(a.rig.spec, true);
+    this.marker.visible = false;
+    this.faceTarget(a.rig, end.clone().sub(a.holder.position));
+    a.rig.play('attack');
+    await this.engine.wait(.24);
+    const from = this.hand(a.rig, true);
+    const travel = this.fx.piercingBolt(from, end);
+    this.sound(strike.motion, from, 1, { to: end, travel });
+    this.sound('flyby', from, .7, { to: end, travel });
+    await Promise.all(hits.map(async hit => {
+      await this.engine.wait(travel * hit.bolt!.fraction);
+      this.fx.impact(this.centerOf(this.units.get(hit.uid)!), 'archer', hit.lucky);
+      await this.applyHit(hit, hit.lucky, a.holder.position, strike);
+    }));
+    a.rig.root.rotation.y = this.facing(a.u.side);
+  }
+
   private async animStrike(e: Extract<CEvent, { t: 'strike' }>) {
     const a = this.units.get(e.from),
       t = this.units.get(e.uid);
@@ -1501,7 +1611,7 @@ export class CombatScreen implements View {
   private async animSpell(side: number, s: SpellDef, x: number, y: number, hits: Hit[]) {
     const rig = this.heroRigs[side]!;
     const unit = this.units.get(this.c.unitAt(x,y)?.uid ?? -1);
-    const victim = hits.length === 1 && s.kind === 'damage' ? this.units.get(hits[0].uid) : unit;
+    const victim = hits.length && s.kind === 'damage' ? this.units.get(hits[0].uid) : unit;
     const at = victim && s.kind !== 'area' ? this.centerOf(victim) : this.tilePos(x, y, 0.61);
     this.faceTarget(rig, at);
     rig.play('cast');
@@ -1510,16 +1620,40 @@ export class CombatScreen implements View {
     await this.engine.wait(0.35);
     const from = this.hand(rig, true);
     const travel = this.fx.spell(from, at, s);
-    if (s.id === 'fireball') this.sound('inferno', from, 0.71, { to: at, travel });
+    if (s.id === 'fireball' || s.id === 'sunburst') this.sound('inferno', from, 0.71, { to: at, travel });
     else if (s.id === 'arrow') this.sound('arrow', from, 1, { to: at, travel });
+    else if (s.id === 'tide') this.sound('resurrect', at);
     else if (s.id !== 'bolt' && isSfx(s.id)) this.sound(s.id, at);
     await this.engine.wait(travel);
     rig.root.rotation.y = this.facing(side);
     if (s.kind === 'damage' || s.kind === 'area') {
-      // A spell has one impact at the center, even if several stacks take damage.
-      if (s.id === 'bolt' || s.id === 'fireball') this.sound(s.id, at);
-      else this.sound('boom', at, s.id === 'meteor' ? 1 : 0.64);
-      this.fx.spellImpact(at, s.id);
+      if (s.id === 'chain') {
+        let prior: THREE.Vector3 | undefined;
+        for (const hit of hits) {
+          const point = this.centerOf(this.units.get(hit.uid)!);
+          this.fx.lightning(point, prior);
+          this.sound('bolt', point, prior ? .42 : 1);
+          void this.applyHit(hit, false, prior ?? point.clone().setY(5), null);
+          prior = point;
+          await this.engine.wait(.15);
+        }
+        await this.engine.wait(.3);
+        return;
+      }
+      if (s.id === 'fault') {
+        this.sound('boom',at);
+        for (const i of this.c.blastCells(s,x,y)) {
+          const row=Math.floor(i/CW);
+          this.fx.rupture(this.tilePos(x,row,.14),Math.abs(row-y)*.05);
+        }
+      } else if (s.id === 'sunburst') {
+        this.sound('fireball', at);
+        for (const i of this.c.blastCells(s,x,y)) this.fx.flare(this.tilePos(i%CW,Math.floor(i/CW),.2));
+      } else {
+        if (s.id === 'bolt' || s.id === 'fireball') this.sound(s.id, at);
+        else this.sound('boom', at, s.id === 'meteor' ? 1 : 0.64);
+        this.fx.spellImpact(at, s.id);
+      }
       // Area hits land on the same frame, even when the selected cell was empty.
       for (const hit of hits) {
         const target = this.units.get(hit.uid)?.holder.position;
@@ -1550,7 +1684,8 @@ export class CombatScreen implements View {
       <p class="withdrawal-result">${summary || (won ? 'The enemy has been defeated.' : 'Your army has been destroyed.')}</p>
       <div class="losses"><b>${names[this.humanSide]} lost</b><div class="army">${list(this.humanSide)}</div></div>
       <div class="losses"><b>${names[1 - this.humanSide]} lost</b><div class="army">${list(1 - this.humanSide)}</div></div>
-      ${won && hero ? `<p>${hero.name} gains <b>${earnedXp(hero,r.xp[this.humanSide])}</b> experience.</p>` : ''}`;
+      ${won && hero ? `<p>${hero.name} gains <b>${earnedXp(hero,r.xp[this.humanSide])}</b> experience.</p>` : ''}
+      ${battleReport(this.ledger,this.humanSide,this.c.roundNumber)}`;
     await dialog<void>({
       title: won ? 'Victory!' : r.surrenderGold ? 'Surrender' : r.fled >= 0 ? 'Retreat' : 'Defeat',
       body,

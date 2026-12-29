@@ -1,9 +1,9 @@
 import { generateMap, type Scenario } from '../game/mapgen';
-import { D_TREE, PLAYER_COLORS, T_DIRT, T_MOUNTAIN, T_ROAD, T_SAND, T_WATER } from '../game/types';
-import { h, hex } from './dom';
+import { D_TREE, T_DIRT, T_MOUNTAIN, T_ROAD, T_SAND, T_WATER } from '../game/types';
+import { h } from './dom';
 import { T_PORT, T_STAIRS, terrainInk } from '../game/types';
 
-const previews = new Map<string, HTMLCanvasElement>();
+const previews = new Map<string, {canvas:HTMLCanvasElement;towns:{x:number;y:number}[]}>();
 
 /** Draw the actual seeded geography, without revealing pickups or guards. */
 export function mapPreview(scenario: Scenario, underground = false) {
@@ -90,33 +90,11 @@ export function mapPreview(scenario: Scenario, underground = false) {
     c.fillStyle = terrainInk[t];
     c.fillRect(i%w-1,Math.floor(i/w)-1,3,3);
   });
-  towns.forEach(({ x, y }, i) => {
-    if ((y >= w) !== underground) return;
-    c.save();
-    c.translate(x + 0.5, y % w - 0.5);
-    c.scale(w / 48, w / 48);
-    c.fillStyle = hex(PLAYER_COLORS[i]);
-    c.strokeStyle = '#ffe29d';
-    c.lineWidth = 0.38;
-    c.shadowColor = '#000';
-    c.shadowBlur = 6;
-    c.beginPath();
-    c.arc(0, 0, 2.58, 0, Math.PI * 2);
-    c.fill();
-    c.stroke();
-    c.shadowBlur = 0;
-    c.fillStyle = '#ffefcc';
-    c.fillRect(-1.32, -0.56, 2.64, 1.56);
-    for (const x of [-1.32, -0.32, 0.68]) c.fillRect(x, -1.22, 0.64, 0.79);
-    c.fillStyle = '#281e1a';
-    c.fillRect(-0.29, 0.14, 0.58, 0.88);
-    c.restore();
-  });
-  previews.set(key, canvas);
-  for (const o of objects) if (o.type === 'beacon') {
-    paintBeacon(c, o.x+.5, o.y+.5, w/32, '#ffcf62');
+  previews.set(key, {canvas,towns});
+  for (const o of objects) if (o.type === 'beacon' && (o.y>=w)===underground) {
+    paintBeacon(c, o.x+.5, o.y%w+.5, w/32, '#ffcf62');
   }
-  return canvas;
+  return {canvas,towns};
 }
 
 export function paintBeacon(c: CanvasRenderingContext2D, x:number, y:number, r:number, color:string) {

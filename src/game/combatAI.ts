@@ -1,5 +1,5 @@
 import { SPELLS } from '../data/spells';
-import { Combat, CW, gaps, unitHp, type Actor, type BattleResult, type BattleSetup, type CEvent, type CUnit } from './combat';
+import { Combat, CH, CW, gaps, unitHp, type Actor, type BattleResult, type BattleSetup, type CEvent, type CUnit } from './combat';
 import type { Rng } from '../core/util';
 
 /** Value of dealing `dmg` to a stack, measured in destroyed army power. */
@@ -12,6 +12,8 @@ const dist = (a: Pick<CUnit, 'x'|'y'|'size'>, b: CUnit) => {
   const [dx,dy] = gaps(a,b);
   return Math.max(dx, dy) + 0.5 * Math.min(dx, dy);
 };
+
+const blastCenters = Array.from({length: CW * CH}, (_, i) => ({x: i % CW, y: Math.floor(i / CW)}));
 
 function heroAct(c: Combat, side: number): CEvent[] {
   const h = c.heroes[side]!;
@@ -31,19 +33,12 @@ function heroAct(c: Combat, side: number): CEvent[] {
   for (const id of h.spells) {
     const s = SPELLS[id];
     if (!s || s.kind === 'travel' || h.mana < s.mana) continue;
-    if (s.kind === 'damage') {
-      for (const e of foes) {
-        const v = worth(e, c.spellPower(side, s, e));
-        if (v > best) {
-          best = v;
-          act = () => c.cast(side, id, e.x, e.y);
-        }
-      }
-    } else if (s.kind === 'area') {
-      for (const e of foes) {
+    if (s.kind === 'damage' || s.kind === 'area') {
+      // The best aim point can be an empty gap or an ally inside Solar Crown.
+      for (const e of s.kind === 'area' ? blastCenters : foes) {
         let v = 0;
-        for (const u of c.areaTargets(e.x, e.y)) {
-          const w = worth(u, c.spellPower(side, s, u));
+        for (const {target:u, damage} of c.spellHits(side, s, e.x, e.y)) {
+          const w = worth(u, damage);
           v += u.side === side ? -1.5 * w : w;
         }
         if (v > best) {
@@ -53,9 +48,9 @@ function heroAct(c: Combat, side: number): CEvent[] {
       }
     } else if (s.kind === 'heal') {
       for (const u of mine) {
-        if (!c.validTarget(side, s, u.x, u.y)) continue;
-        const cap = (s.revive ? u.start : u.count) * u.def.hp;
-        const v = (Math.min(c.spellPower(side, s), cap - unitHp(u)) / u.def.hp) * u.def.power * 0.9;
+        const heals = c.spellHealing(side,s,u);
+        if (!heals.length) continue;
+        const v = heals.reduce((sum,{target,amount})=>sum+amount/target.def.hp*target.def.power*.9,0);
         if (v > best) {
           best = v;
           act = () => c.cast(side, id, u.x, u.y);
@@ -86,7 +81,9 @@ export function aiAct(c: Combat, a: Actor): CEvent[] {
   if (c.canShoot(u)) {
     let best = foes[0], bs = -1;
     for (const e of foes) {
-      const v = worth(e, c.damage(u, e, { ranged: true }, 'avg'));
+      const line = c.piercingLine(u, e);
+      const v = line ? line.targets.reduce((sum, { unit }) => sum + worth(unit, c.forecast(u, unit).damage), 0)
+        : worth(e, c.forecast(u, e).damage);
       if (v > bs) {
         bs = v;
         best = e;

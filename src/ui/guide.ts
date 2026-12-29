@@ -8,7 +8,12 @@ import { FLANK } from '../game/combat';
 
 const pages = {
   Adventure: [
+    [upgradeIcon('luck'), 'Relic sets', 'Two or three different pieces grant a set bonus. Meet a friendly hero or station one in town to exchange artifacts. Confirm to apply.'],
+    [spellIcon('fly'), 'Strategic map', 'Zoom with the wheel, drag to pan and filter explored sites. Locate moves the camera. Plan route sets a destination without moving.', 'G'],
+    [upgradeIcon('luck'), 'Journal', 'Choose a weekly contract to show known sites. Click a site to preview a route. Under History, click an event to locate it without changing your route.', 'J'],
+    [upgradeIcon('leadership'), 'Royal edicts', 'Open Kingdom to choose a daily bonus. Public Works is active at the start. Change once per week and revise freely until dawn.', 'K'],
     [spellIcon('fly'), 'Adventure spells', 'Learn spells at a Mage Guild. Open the map spellbook, choose a spell and select a marked landing or town. Esc cancels.', 'B'],
+    [upgradeIcon('spellWisdom'), 'Wisdom', 'Learn up to level II by default. Basic unlocks III, Advanced IV and Expert V. Wisdom is offered every third level while eligible.'],
     [
       upgradeIcon('leadership'),
       'Win the realm',
@@ -45,6 +50,7 @@ const pages = {
   ],
   Towns: [
     [buildingIcon('haven', 'hall1'), 'Build', 'Open the main hall. Each town can build one structure per day.', 'T'],
+    [buildingIcon('haven','market'), 'Caravans', 'Hire reinforcements at a town market and send them to another garrison. Check Kingdom for arrivals. Lost towns divert the caravan and full garrisons wait for space.'],
     [
       buildingIcon('haven', 'dwell1'),
       'Recruit',
@@ -55,7 +61,7 @@ const pages = {
     [
       buildingIcon('haven', 'guild1'),
       'Learn magic',
-      'Visiting heroes learn guild spells and replenish mana. View known spells on the map.',
+      'Visiting heroes learn spells and replenish mana. Guild IV teaches Town Portal. Guild V teaches Fly and Dimension Door.',
       'B',
     ],
     [
@@ -85,7 +91,9 @@ const pages = {
       'Shoot',
       'Beyond six tiles ranged damage is halved unless the shooter has True aim.',
     ],
+    [upgradeIcon('archery'), 'Piercing Shot', 'Royal Marksmen hit every enemy on the gold line with one bolt. Allies are safe. Large enemies are hit once.'],
     [spellIcon('book'), 'Cast', 'On your hero’s turn, choose a spell and its target. Escape cancels aiming.', 'S'],
+    [upgradeIcon('offense'), 'Finish', 'Resolve the remaining battle instantly on your turn. Your actions and losses stand. Open the results breakdown to review damage and healing.'],
     [spellIcon('resurrect'), 'Seraph', ABILITY_TEXT.divineGrace, 'H'],
     [buildingIcon('haven', 'tavern'), 'Flee', 'Lose all troops. Rehire your hero with all skills at any friendly tavern.'],
     [mineIcon('gold'), 'Surrender', 'Pay half the surviving army’s gold cost. Return with those troops for free at any friendly tavern. Refuse an enemy offer to keep fighting.'],

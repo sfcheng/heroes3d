@@ -1,5 +1,5 @@
 import type { App } from '../app';
-import { tips } from '../core/preferences';
+import { dominionPanel, tips } from '../core/preferences';
 import { showControls } from './guide';
 import { FACTION_NAMES, levelAt, playerColorName, terrainInk, T_CAVERN, T_STAIRS, T_PORT, type EnemyTrail } from '../game/types';
 import { scoutingReport, scoutWarband } from './scouting';
@@ -17,14 +17,14 @@ import {
 import { creaturePortrait, heroPortrait } from '../render/portraits';
 import { mineIcon, spellIcon, townIcon, upgradeIcon } from './illustrations';
 import { kingdom } from './kingdom';
+import { townWatch } from '../game/watch';
 import { beaconName, dominion, HOLD_DAYS, TRIBUTE } from '../game/beacons';
 import { paintBeacon } from './mapPreview';
 import { armyRow, bindDetails, costHtml, dialog, h, hex, movement, resIcon, uiRoot } from './dom';
 
-const MINE_NAMES: Record<string, string> = {
-  gold: 'Gold Mine', wood: 'Sawmill', ore: 'Ore Pit', mercury: "Alchemist's Lab",
-  sulfur: 'Sulfur Dune', crystal: 'Crystal Cavern', gems: 'Gem Pond',
-};
+import { openJournal } from './journal';
+import { MINE_NAMES } from '../game/atlas';
+import { atlas } from './atlas';
 
 /** Inspect a map object without selecting it or changing the planned route. */
 function describeTile(app: App, x: number, y: number): string | HTMLElement | null {
@@ -197,8 +197,19 @@ export class Hud {
     replay.setAttribute('aria-keyshortcuts', 'V');
     replay.setAttribute('aria-label', 'Replay visible enemy movement');
     replay.onclick = () => void app.replayEnemyMoves();
-    tools.append(replay, layer);
-    side.append(this.mini, tools, roster, actions);
+    const journal = h('button','btn small','Journal');
+    journal.setAttribute('aria-keyshortcuts','J');
+    journal.title='Expedition journal (J)';
+    journal.onclick=()=>void openJournal(app);
+    tools.append(replay, journal, layer);
+    const mapWrap = h('div','mini-wrap');
+    const expand = h('button','btn small expand-map','⛶');
+    expand.title='Strategic map (G)';
+    expand.setAttribute('aria-label','Strategic map');
+    expand.setAttribute('aria-keyshortcuts','G');
+    expand.onclick=()=>void atlas(app);
+    mapWrap.append(this.mini,expand);
+    side.append(mapWrap, tools, roster, actions);
     const plans = h('div', 'plans');
     plans.append(this.warning, this.objectives, this.routeEl);
 
@@ -363,8 +374,15 @@ export class Hud {
     const days = s.dominion?.days ?? 0;
     const owner = leader ? playerColorName(leader) : '';
     const status = leader ? owner+' · '+days+'/'+HOLD_DAYS+' dawns' : 'Hold '+need+' for '+HOLD_DAYS+' dawns';
-    const heading = h('button','dominion-title','<b>Dominion</b><span>'+status+'</span>');
-    heading.onclick = () => void dialog({
+    const header = h('div', 'dominion-header');
+    const heading = h('button','dominion-title',
+      '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 15 7-7 7 7"/></svg><b>Dominion</b>');
+    const progress = h('span');
+    heading.append(progress);
+    const info = h('button','dominion-rules','ⓘ');
+    info.title = 'Dominion rules';
+    info.setAttribute('aria-label', info.title);
+    info.onclick = () => void dialog({
       title:'Dominion', escape:undefined, buttons:[{label:'Close',value:undefined}],
       body:'Control at least '+need+' beacons for '+HOLD_DAYS+' consecutive dawns or defeat all rivals.<br><br>'+
         'Each beacon pays '+TRIBUTE+' gold per day. Losing the majority resets the countdown.',
@@ -372,11 +390,12 @@ export class Hud {
     const row=h('div','beacon-row');
     for (const o of sites) {
       const p=s.players[o.owner!];
-      const button=h('button','beacon-link','<i></i>'+beaconName(o));
+      const below=levelAt(s.map,o.y)===1;
+      const button=h('button','beacon-link','<i></i>'+(below?'↓ ':'')+beaconName(o));
       button.style.setProperty('--gem',p ? hex(p.color) : '#ffcf62');
-      button.title=beaconName(o)+' · '+(p ? playerColorName(p) : 'Neutral')+' · +'+TRIBUTE+' gold/day';
+      button.title=beaconName(o)+(below?' · Underground':'')+' · '+(p ? playerColorName(p) : 'Neutral')+' · +'+TRIBUTE+' gold/day';
       button.setAttribute('aria-label','Focus '+button.title);
-      button.onclick=()=>app.adv.focus(o.x,o.y,true);
+      button.onclick=()=>app.locate(o.x,o.y);
       bindDetails(button,()=>{
         const guard = app.game.monsterNear(o.x,o.y);
         this.inspect(guard?.x ?? o.x,guard?.y ?? o.y);
@@ -386,7 +405,25 @@ export class Hud {
     const meter = h('div','dawn-meter');
     for (let i=0;i<HOLD_DAYS;i++) meter.append(h('i',i<days?'lit':''));
     panel.classList.toggle('danger',!!leader?.id && days>=HOLD_DAYS-2);
-    panel.append(heading,row,meter);
+    header.append(heading, info);
+    const details = h('div');
+    details.id = 'dominion-details';
+    details.append(row, meter);
+    heading.setAttribute('aria-controls', details.id);
+    const sync = () => {
+      const collapsed = dominionPanel.get() === 'Collapsed';
+      details.hidden = collapsed;
+      panel.classList.toggle('collapsed', collapsed);
+      heading.setAttribute('aria-expanded', String(!collapsed));
+      heading.title = collapsed ? 'Expand Dominion' : 'Collapse Dominion';
+      progress.textContent = collapsed && !leader ? sites.filter(o => o.owner === 0).length + '/' + need + ' beacons' : status;
+    };
+    heading.onclick = () => {
+      dominionPanel.set(details.hidden ? 'Expanded' : 'Collapsed');
+      sync();
+    };
+    sync();
+    panel.append(header, details);
   }
 
   private updateTip() {
@@ -420,7 +457,7 @@ export class Hud {
     const replay = this.buttons.replay;
     replay.disabled = !s.lastEnemyMoves?.length;
     replay.title = replay.disabled ? 'No enemy movement seen last turn' : 'Replay enemy movement from last turn (V)';
-    this.buttons.layer.textContent=app.adv.level ? '✦ Underground ⇅' : '☀ Surface ⇅';
+    this.buttons.layer.textContent=app.adv.level ? 'Depths ⇅' : 'Surface ⇅';
     this.warning.textContent = g.townsOf(0).length ? '' : '⚑ Capture a town · ' + (7 - p.noTownDays) + ' days left';
     this.showRoute();
     this.updateObjectives();
@@ -458,7 +495,10 @@ export class Hud {
         card.append(check);
       }
       const status = t.built ? 'Built today' : 'Nothing built today';
-      const label = `${t.name} · ${FACTION_NAMES[t.faction]} · ${status}`;
+      const enemies = townWatch(s,t);
+      if (enemies.length) card.append(h('span','town-alert','!'));
+      const label = `${t.name} · ${FACTION_NAMES[t.faction]} · ${status}` +
+        (enemies.length ? ' · Nearby: '+enemies.map(h=>h.name).join(', ')+' · Kingdom (K)' : '');
       card.setAttribute('aria-label', label);
       card.title = label + ' · Center on town · Click again to enter';
       card.onclick = () => app.focusOrOpenTown(t);

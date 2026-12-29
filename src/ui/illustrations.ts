@@ -60,6 +60,7 @@ const upgrades = [
 ];
 const elements = ['fireMagic', 'waterMagic', 'airMagic', 'earthMagic'];
 export const upgradeIcon = (id: string) => {
+  if (id === 'spellWisdom') return tile('upgrade-art spell-art', spells.indexOf('book'), 4, 3);
   const school = elements.indexOf(id);
   return school >= 0 ? tile('upgrade-art element-art', school, 2, 2) : tile('upgrade-art', upgrades.indexOf(id), 4, 3);
 };
@@ -73,10 +74,16 @@ export const heroStats = (values: number[]) =>
 const mines: ResId[] = ['wood', 'ore', 'gold', 'mercury', 'sulfur', 'crystal', 'gems'];
 export const mineIcon = (id: ResId) => tile('mine-art', mines.indexOf(id), 4, 2);
 const travel = ['summonBoat', 'townPortal', 'dimensionDoor', 'fly', 'waterWalk'];
-export const spellIcon = (id: string) => travel.includes(id)
+const mastery = ['sunburst','tide','chain','fault'];
+export const spellIcon = (id: string) => mastery.includes(id)
+  ? tile('spell-art element-art ' + id, mastery.indexOf(id), 2, 2)
+  : travel.includes(id)
   ? tile('spell-art travel-art', travel.indexOf(id), 3, 2)
   : tile('spell-art', spells.indexOf(id), 4, 3);
 export const buildingIcon = (faction: FactionId, id: string): string => {
+  // Keep the faction tower from the fixed atlas and distinguish its upper ranks.
+  if (id === 'guild4' || id === 'guild5')
+    return buildingIcon(faction, 'guild3').replace('structure-art', 'structure-art ' + id);
   if (id.endsWith('Plus')) return buildingIcon(faction,id.slice(0,-4)).replace('structure-art','structure-art elite-site');
   if (faction === 'haven' || faction === 'inferno')
     return tile('structure-art ' + faction, structures.indexOf(id), 5, 4);

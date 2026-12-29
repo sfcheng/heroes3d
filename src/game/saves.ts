@@ -1,14 +1,17 @@
+import { eventKinds, HISTORY_LIMIT } from './chronicle';
 import { BEACON_NAMES, dominion, HOLD_DAYS } from './beacons';
 import { T_ASH } from './types';
 import { buildingsFor, downgradeCapitol, HERO_LIMIT } from '../data/buildings';
 import { CREATURES } from '../data/creatures';
 import { ARTIFACTS, HEROES, SKILLS } from '../data/heroes';
 import { SPELLS } from '../data/spells';
-import { xpForLevel } from './rules';
+import { contracts, type Contract } from './expeditions';
+import { weekOf, xpForLevel } from './rules';
 import { habitats } from './sites';
 import { tilePassable } from './path';
 import {
   ARMY_SLOTS,
+  EDICTS,
   FACTIONS,
   RES_IDS,
   STAT_NAMES,
@@ -141,6 +144,10 @@ function valid(s: GameState) {
   )
     return false;
   const owner = (n: number) => integer(n, 0, s.players.length - 1);
+  if (s.startingSeat!==undefined && !owner(s.startingSeat)) return false;
+  if (s.chronicle!==undefined && (s.chronicle.length>HISTORY_LIMIT || !list(s.chronicle,e=>
+    eventKinds.includes(e.kind) && integer(e.day,1,s.day) && label(e.title) && label(e.detail) &&
+    integer(e.x,0,w-1) && integer(e.y,0,h-1)))) return false;
   if (s.lastEnemyMoves !== undefined) {
     let total = 0;
     if (!list(s.lastEnemyMoves, trail => {
@@ -191,6 +198,12 @@ function valid(s: GameState) {
         typeof p.alive === 'boolean' &&
         Number.isFinite(p.incomeMult) &&
         integer(p.noTownDays) &&
+        (p.contracts === undefined || (p.contracts !== null && typeof p.contracts === 'object' &&
+          !Array.isArray(p.contracts) && Object.entries(p.contracts).every(([id,w]) =>
+            contracts.includes(id as Contract) && integer(w,0,weekOf(s.day))))) &&
+        (p.edict === undefined || EDICTS.includes(p.edict)) &&
+        (p.edictWeek === undefined || integer(p.edictWeek,0,weekOf(s.day))) &&
+        (p.pendingEdict === undefined || (EDICTS.includes(p.pendingEdict) && p.edictWeek !== weekOf(s.day))) &&
         tiles(p.explored, 1) &&
         list(p.fled, hero) &&
         RES_IDS.every((k) => integer(p.res[k])),
@@ -216,6 +229,12 @@ function valid(s: GameState) {
     )
   )
     return false;
+  if (s.caravans !== undefined && !list(s.caravans,c=>
+    owner(c.owner) && integer(c.arrival,1,s.day+10) &&
+    s.towns.some(t=>t.id===c.origin) && s.towns.some(t=>t.id===c.destination) &&
+    Array.isArray(c.cargo) && integer(c.cargo.length,1,7) &&
+    c.cargo.every(stack=>known(CREATURES,stack.id) && integer(stack.n,1))
+  )) return false;
   if (
     !list(
       s.heroes,

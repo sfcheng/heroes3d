@@ -113,7 +113,7 @@ export type CEvent =
   | { t: 'bombard'; section: number; broken: boolean }
   | ({ t: 'tower'; section: number } & Hit)
   | { t: 'move'; uid: number; path: { x: number; y: number }[]; fly: boolean }
-  | ({ t: 'strike'; from: number; ranged: boolean; lucky: boolean; retaliation: boolean } & Hit)
+  | ({ t: 'strike'; from: number; ranged: boolean; lucky: boolean; retaliation: boolean; bolt?: BoltImpact } & Hit)
   | ({ t: 'heroStrike'; side: number } & Hit)
   | { t: 'spell'; side: number; spell: string; x: number; y: number; hits: Hit[] }
   | { t: 'buff'; uid: number; effect: string; on: boolean }
@@ -121,6 +121,8 @@ export type CEvent =
   | { t: 'morale'; uid: number; good: boolean }
   | { t: 'note'; uid: number; text: string }
   | { t: 'log'; text: string };
+
+interface BoltImpact { endX: number; endY: number; fraction: number }
 
 const DIRS8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 const HERO_INIT = 10;
@@ -391,6 +393,57 @@ export class Combat {
     return this.units.filter(u => !u.dead && touches(u, {x,y}));
   }
 
+  // Use the same footprint for targeting, tactical highlights, AI and actual hits.
+  blastCells(s: SpellDef, x: number, y: number) {
+    const cells: number[] = [];
+    if (s.id === 'fault') {
+      for (let j=Math.max(0,y-2); j<=Math.min(CH-1,y+2); j++) cells.push(j*CW+x);
+      return cells;
+    }
+    const safe = s.id === 'sunburst' ? this.unitAt(x, y) : undefined;
+    const r = s.id === 'sunburst' ? 2 : 1;
+    for (let j = Math.max(0, y-r); j <= Math.min(CH-1, y+r); j++) {
+      for (let i = Math.max(0, x-r); i <= Math.min(CW-1, x+r); i++) {
+        if (r === 2 && (Math.abs(x-i)+Math.abs(y-j) > r || (i === x && j === y) ||
+          (safe && this.unitAt(i,j) === safe))) continue;
+        cells.push(j*CW+i);
+      }
+    }
+    return cells;
+  }
+
+  spellHits(side: number, s: SpellDef, x: number, y: number) {
+    const first = this.unitAt(x, y);
+    const targets: CUnit[] = [];
+    if (s.kind === 'area') {
+      for (const cell of this.blastCells(s, x, y)) {
+        const u = this.unitAt(cell % CW, Math.floor(cell / CW));
+        if (u && !targets.includes(u)) targets.push(u);
+      }
+    } else if (s.kind === 'damage' && first && first.side !== side) {
+      targets.push(first);
+      while (s.id === 'chain' && targets.length < 4) {
+        const last = targets[targets.length - 1];
+        let nearest: CUnit | undefined;
+        let best = 4;
+        for (const u of this.units) {
+          if (u.dead || u.side === side || targets.includes(u)) continue;
+          const d = Math.hypot(...gaps(last, u));
+          if (d < best || (d === best && (!nearest || u.uid < nearest.uid))) {
+            nearest = u;
+            best = d;
+          }
+        }
+        if (!nearest) break;
+        targets.push(nearest);
+      }
+    }
+    return targets.map((target, i) => ({
+      target, damage: s.id === 'chain' ? Math.round(this.spellPower(side,s,target) * 7**i / 10**i)
+        : this.spellPower(side,s,target),
+    }));
+  }
+
   breathTarget(a: CUnit, t: CUnit, x: number, y: number) {
     if (!a.def.abilities.includes('breath')) return;
     const beyond = (p:number, q:number) => p + a.size <= q ? q + t.size : p >= q + t.size ? q - 1 : Math.max(p,q);
@@ -434,18 +487,54 @@ export class Combat {
       && dx * dir(b.x, b.size, t.x) + dy * dir(b.y, b.size, t.y) < 0);
   }
 
-  /** First blow and probable counter, without rolling luck or modifying the battle. */
+  private volleySize(u: CUnit) {
+    return u.shots >= 2 && u.def.abilities.includes('doubleShot') ? 2 : 1;
+  }
+
+  /** Walk the ray through the target's centre to the board edge. At a grid
+   * corner, advance both axes so a glancing touch doesn't hit either neighbour. */
+  piercingLine(a: CUnit, t: CUnit) {
+    if (!a.def.abilities.includes('piercingShot')) return;
+    const ox = a.x + a.size / 2, oy = a.y + a.size / 2;
+    const dx = t.x + t.size / 2 - ox, dy = t.y + t.size / 2 - oy;
+    if (!dx && !dy) return;
+    const cells: number[] = [];
+    const hits = new Map<CUnit, { enter: number; exit: number }>();
+    let enter = 0;
+    for (let x = Math.floor(ox), y = Math.floor(oy); x >= 0 && x < CW && y >= 0 && y < CH;) {
+      const tx = dx ? (x + Number(dx > 0) - ox) / dx : Infinity;
+      const ty = dy ? (y + Number(dy > 0) - oy) / dy : Infinity;
+      const exit = Math.min(tx, ty);
+      const unit = this.unitAt(x, y);
+      if (unit !== a) cells.push(y * CW + x);
+      if (unit && unit.side !== a.side) {
+        hits.set(unit, { enter: hits.get(unit)?.enter ?? enter, exit });
+      }
+      if (tx <= ty) x += Math.sign(dx);
+      if (ty <= tx) y += Math.sign(dy);
+      enter = exit;
+    }
+    const endX = ox + enter * dx, endY = oy + enter * dy;
+    const targets = Array.from(hits, ([unit, span]) => ({
+      unit, bolt: { endX, endY, fraction: (span.enter + span.exit) / (2 * enter) },
+    }));
+    return { cells, targets };
+  }
+
+  /** Opening melee blow or ranged volley, without rolling luck or modifying the battle. */
   forecast(u: CUnit, t: CUnit, approach?: { x: number; y: number; cost: number }) {
     const heal = approach && this.springAt(u, approach.x, approach.y);
     const a = approach ? { ...u, x: approach.x, y: approach.y, count: heal?.left ?? u.count, hp: heal?.hp ?? u.hp } : u;
     const ally = approach && this.flankingAlly(a, t);
     const options = { ranged: !approach, moved: approach?.cost, flank: !!ally };
-    const damage = Math.round(this.damage(a, t, options, 'avg'));
+    const perHit = Math.round(this.damage(a, t, options, 'avg'));
+    const shots = approach ? 0 : this.volleySize(a);
+    const damage = shots === 2 && perHit < unitHp(t) ? perHit * 2 : perHit;
     const defender = { ...t };
     this.hurt(defender, damage);
     const counter = approach && this.canRetaliate(a, defender) ? Math.round(this.damage(defender, a, {}, 'avg')) : 0;
     const losses = this.hurt({ ...a }, counter);
-    return { a, ally, options, heal, damage, counter, losses };
+    return { a, ally, options, heal, damage, counter, losses, shots };
   }
 
   damage(a: CUnit, t: CUnit, o: StrikeOptions, mode: 'roll' | 'avg' | 'min' | 'max'): number {
@@ -494,11 +583,11 @@ export class Combat {
   validTarget(side: number, s: SpellDef, x: number, y: number): boolean {
     if (s.kind === 'travel') return false;
     if (x < 0 || y < 0 || x >= CW || y >= CH) return false;
-    if (s.kind === 'area') return true;
+    if (s.kind === 'area') return this.spellHits(side,s,x,y).length > 0;
     const u = this.unitAt(x, y);
     if (!u) return false;
     if (s.kind === 'damage' || s.kind === 'debuff') return u.side !== side;
-    if (s.kind === 'heal') return u.side === side && unitHp(u) < (s.revive ? u.start : u.count) * u.def.hp;
+    if (s.kind === 'heal') return this.spellHealing(side,s,u).length>0;
     return u.side === side;
   }
 
@@ -647,7 +736,7 @@ export class Combat {
     return before - t.count;
   }
 
-  private strike(a: CUnit, t: CUnit, ev: CEvent[], o: StrikeOptions) {
+  private strike(a: CUnit, t: CUnit, ev: CEvent[], o: StrikeOptions, bolt?: BoltImpact) {
     let dmg = this.damage(a, t, o, 'roll');
     let lucky = false;
     if (a.luck > 0 && rnd(this.rng) < 0.1 * a.luck) {
@@ -660,9 +749,9 @@ export class Combat {
     const killed = this.hurt(t, dmg);
     ev.push({
       t: 'strike', from: a.uid, uid: t.uid, dmg, killed, left: t.count, dead: t.dead,
-      ranged: !!o.ranged, lucky, retaliation: !!o.retaliation,
+      ranged: !!o.ranged, lucky, retaliation: !!o.retaliation, bolt,
     });
-    ev.push({ t: 'log', text: `${o.flank ? 'Flank! ' : ''}${who} ${verb} ${whom} for ${hitSummary(dmg, killed)}` });
+    ev.push({ t: 'log', text: `${bolt ? 'Piercing Shot · ' : o.flank ? 'Flank! ' : ''}${who} ${verb} ${whom} for ${hitSummary(dmg, killed)}` });
   }
 
   private finish(u: CUnit, ev: CEvent[]) {
@@ -716,8 +805,14 @@ export class Combat {
   shoot(u: CUnit, t: CUnit): CEvent[] {
     const ev: CEvent[] = [];
     if (!this.canShoot(u) || u.side === t.side || t.dead) return [];
-    u.shots--;
-    this.strike(u, t, ev, { ranged: true });
+    const shots = this.volleySize(u);
+    const line = this.piercingLine(u, t);
+    for (let i = 0; i < shots && !t.dead; i++) {
+      u.shots--;
+      if (line) {
+        for (const { unit, bolt } of line.targets) this.strike(u, unit, ev, { ranged: true }, bolt);
+      } else this.strike(u, t, ev, { ranged: true });
+    }
     this.finish(u, ev);
     return ev;
   }
@@ -750,6 +845,13 @@ export class Combat {
     const total = Math.min((revive ? t.start : t.count) * t.def.hp, hp + power);
     const left = Math.ceil(total / t.def.hp);
     return { amount: total - hp, left, raised: left - t.count, hp: total - (left - 1) * t.def.hp };
+  }
+
+  spellHealing(side:number, s:SpellDef, anchor:CUnit) {
+    if (s.kind!=='heal' || anchor.dead || anchor.side!==side) return [];
+    const power=this.spellPower(side,s);
+    const allies=s.id==='tide' ? this.units.filter(u=>!u.dead && u.side===side && touches(anchor,u)) : [anchor];
+    return allies.map(target=>({target,...this.healing(target,power,!!s.revive)})).filter(r=>r.amount>0);
   }
 
   gracePreview(u: CUnit, t: CUnit) {
@@ -835,23 +937,22 @@ export class Combat {
     const hits: Hit[] = [];
     ev.push({ t: 'spell', side, spell: s.id, x, y, hits });
     ev.push({ t: 'log', text: `${h.name} casts ${s.name}.` });
-    const zap = (t: CUnit) => {
-      const dmg = this.spellPower(side, s, t);
+    const zap = (t: CUnit, dmg: number) => {
       const whom = unitName(t);
       const killed = this.hurt(t, dmg);
       hits.push({ uid: t.uid, dmg, killed, left: t.count, dead: t.dead });
       ev.push({ t: 'log', text: `${s.name} hits ${whom} for ${hitSummary(dmg, killed)}` });
     };
     const target = this.unitAt(x, y);
-    if (s.kind === 'damage') zap(target!);
-    else if (s.kind === 'area') {
-      for (const u of this.areaTargets(x, y)) zap(u);
+    if (s.kind === 'damage' || s.kind === 'area') {
+      for (const hit of this.spellHits(side, s, x, y)) zap(hit.target, hit.damage);
     } else if (s.kind === 'heal') {
-      const t = target!;
-      const { hp, ...result } = this.healing(t, this.spellPower(side, s), !!s.revive);
-      t.count = result.left;
-      t.hp = hp;
-      ev.push({ t: 'heal', uid: t.uid, ...result });
+      for (const {target:t,hp,...result} of this.spellHealing(side,s,target!)) {
+        t.count = result.left;
+        t.hp = hp;
+        ev.push({ t: 'heal', uid: t.uid, ...result });
+        ev.push({ t: 'log', text: `${unitName(t)} recover ${result.amount} HP · ${result.raised} raised.` });
+      }
     } else if (s.effect) {
       const t = target!;
       const sp = heroStat(h, 'sp');

@@ -6,11 +6,15 @@ import { heroPortrait } from '../render/portraits';
 import { armyRow, dialog, h, hex, resIcon } from './dom';
 import { townIcon } from './illustrations';
 import { campaignTotals } from './epilogue';
+import { royalCouncil } from './edicts';
+import { townWatch } from '../game/watch';
+import { shipments } from './caravans';
 
 /** Enter a town directly from the new week's reinforcement report. */
 export async function weekReport(app: App, month: number, week: number) {
   const g = app.game;
   const body = h('div', 'week-report');
+  body.append(royalCouncil(app));
   let visit: (t: Town) => void;
   const towns = g.townsOf(0);
   for (const t of towns) {
@@ -36,6 +40,7 @@ export async function weekReport(app: App, month: number, week: number) {
     },
     buttons: [{ label: 'Continue', value: undefined, primary: true }],
   });
+  app.hud.update();
   if (selected) await app.openTown(selected);
 }
 
@@ -47,18 +52,22 @@ export async function kingdom(app: App) {
   const towns = g.townsOf(p.id),
     heroes = g.activeHeroesOf(p.id);
   const body = h('div', 'realm');
-  const income = g.income(p);
   const ledger = h('div', 'realm-ledger');
-  for (const id of RES_IDS) {
-    const cell = h('div', '', resIcon(id) + '<b>' + p.res[id] + '</b><span>+' + income[id] + '</span>');
-    cell.title =
-      RES_NAMES[id] +
-      ' · ' +
-      s.objects.filter((o) => o.type === 'mine' && o.owner === p.id && o.res === id).length +
-      ' mines';
-    ledger.append(cell);
-  }
-  body.append(h('h4', '', 'Treasury · Daily income'), ledger);
+  const drawLedger = () => {
+    const income = g.income(p);
+    ledger.replaceChildren();
+    for (const id of RES_IDS) {
+      const cell = h('div', '', resIcon(id) + '<b>' + p.res[id] + '</b><span>+' + income[id] + '</span>');
+      cell.title =
+        RES_NAMES[id] +
+        ' · ' +
+        s.objects.filter((o) => o.type === 'mine' && o.owner === p.id && o.res === id).length +
+        ' mines';
+      ledger.append(cell);
+    }
+  };
+  drawLedger();
+  body.append(royalCouncil(app,drawLedger),h('h4', '', 'Treasury · Next dawn'), ledger);
   const roster = h('div', 'realm-roster');
   const castles = h('div'),
     party = h('div');
@@ -85,6 +94,17 @@ export async function kingdom(app: App) {
           : 'Need resources';
     const guard = g.townHero(t);
     const troops = armyCount(guard?.army ?? t.garrison);
+    for (const enemy of townWatch(s,t)) {
+      const warning = h('button','btn watch-alert');
+      const img = h('img');
+      img.src = heroPortrait(enemy.defId,s.players[enemy.owner].color);
+      img.alt = '';
+      const info = h('span');
+      info.append(h('b','',enemy.name+' near '+t.name),h('small','','Locate on map →'));
+      warning.append(img,info);
+      warning.onclick = () => navigate(()=>app.locate(enemy.x,enemy.y));
+      castles.append(warning);
+    }
     link(castles, h('span', 'realm-town', townIcon(t)), t.name, status + ' · ' + available + ' recruits · ' + troops + ' stationed', () =>
       app.openTown(t),
     );
@@ -111,7 +131,7 @@ export async function kingdom(app: App) {
     rivals.append(badge);
   }
   body.append(
-    roster,
+    roster,shipments(g),
     h('h4', '', 'Rivals · ' + s.players.filter((other) => other.ai && other.alive).length + ' remaining'),
     rivals,
   );
@@ -131,5 +151,6 @@ export async function kingdom(app: App) {
     },
     buttons: [{ label: 'Close', value: undefined, primary: true }],
   });
+  app.hud.update();
   visit?.();
 }

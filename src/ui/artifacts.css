@@ -48,7 +48,21 @@
 }
 .artifact-display .artifact-art { width: 77%; filter: drop-shadow(0 5px 6px #0b0504); }
 .artifact-effects { display: flex; gap: 6px; align-items: center; font-weight: 600; color: #e3eac2; }
-.artifact-effects .atlas-icon { width: 26px; }
+.artifact-effects .atlas-icon { width: 46px; }
+.set-heading {color:#d6b873;font-weight:600;margin:4px 0 7px}
+.set-heading small {display:block;color:#aae7ab}
+.relic-set {display:grid;gap:5px;justify-items:center;padding:10px 0 0;border-top:1px solid #826237;width:100%}
+.relic-set b {color:#ffdf97}
+.set-pieces {display:flex;gap:7px;margin:4px 0}
+.set-pieces button,.relic-transfer {padding:3px;border-radius:5px;border:1px solid #76613e;background:#140f0b;cursor:pointer}
+.set-pieces button:not(.owned) .artifact-art {filter:grayscale(1);opacity:.52}
+.set-pieces .owned,.relic-transfer:hover,.set-pieces button:is(:hover,:focus-visible) {border-color:#e6b34e;background:#46311d}
+.exchange .army[hidden],.exchange .relic-bag[hidden] {display:none}
+.relic-bag {display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:65px;max-height:24vh;overflow:auto;padding:6px}
+.bag-piece {position:relative}
+.relic-info {position:absolute;right:-4px;bottom:0;background:#20160c;color:#ffe8b6;border-radius:50%;border:1px solid #ffcc65;width:23px;height:23px;font:italic bold 15px Georgia;cursor:help}
+.exchange .set-preview {flex-basis:100%;color:#a7e7ac}
+.exchange .modal-buttons {flex-wrap:wrap}
 .artifact-list { max-height: min(340px, 41vh); overflow: auto; padding: 2px; }
 @media (max-width: 670px) {
   .hero-screen .hero-cols { grid-template-columns: 1fr 1fr; }

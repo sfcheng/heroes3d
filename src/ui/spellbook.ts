@@ -1,4 +1,4 @@
-import { SCHOOLS, schoolBonus, SPELL_LIST, spellDesc, type SpellDef } from '../data/spells';
+import { GUILD_RANKS, SCHOOLS, schoolBonus, SPELL_LIST, spellDesc, type SpellDef } from '../data/spells';
 import { heroStat, maxMana } from '../game/rules';
 import type { Hero } from '../game/types';
 import { h, openModal } from './dom';
@@ -73,7 +73,7 @@ export function openSpellbook(hero: Hero, choose?: (spell: SpellDef) => void, tr
         `${spellIcon(spell.id)}<span class="spell-copy">
         <span class="spell-name"><b>${spell.name}</b><em>${spell.mana} mana</em></span>
         <span class="spell-desc">${spellDesc(spell, power, hero.skills)}</span>
-        <span class="spell-meta">${SCHOOLS[spell.school]}${bonus ? ` +${bonus} SP` : ''} · Level ${['I', 'II', 'III'][spell.level - 1]}${state ? ' · ' + state : ''}</span>
+        <span class="spell-meta">${SCHOOLS[spell.school]}${bonus ? ` +${bonus} SP` : ''} · Level ${GUILD_RANKS[spell.level - 1]}${state ? ' · ' + state : ''}</span>
         </span>`,
       );
       if (entry instanceof HTMLButtonElement && cast) {

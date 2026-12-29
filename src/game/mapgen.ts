@@ -28,6 +28,8 @@ export const MAPS = [
   { id: 'rift', name: 'Winter Rift', size: 64, seed: 3141, beacons: 3 },
   { id: 'caldera', name: 'Cinderwheel', size: 72, seed: 3981, beacons: 3 },
   { id: 'delta', name: 'The Five Reeds', size: 80, seed: 4813, beacons: 5 },
+  { id: 'tideglass', name: 'Tideglass', size: 128, seed: 5213, levels: 2, underground: [1, 3], beacons: 5 },
+  { id: 'meridian', name: 'Black Meridian', size: 128, seed: 6029, levels: 2, underground: [0, 3], beacons: 5 },
 ] as const;
 export type Scenario = typeof MAPS[number];
 

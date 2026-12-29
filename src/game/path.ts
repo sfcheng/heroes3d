@@ -63,13 +63,13 @@ export function landingAllowed(s: GameState, from: number, to: number, occupied:
  * starts a fight) but not walked through either. `avoid` marks monsters the
  * mover refuses to go near at all.
  */
-export function flood(s: GameState, hero: Hero, avoid?: (m: MapObj) => boolean, meetingTile = -1): Flood {
-  return search(s, hero, avoid, meetingTile, -1);
+export function flood(s: GameState, hero: Hero, avoid?: (m: MapObj) => boolean, meetingTile = -1, exploreDoors=false): Flood {
+  return search(s, hero, avoid, meetingTile, -1, false, exploreDoors);
 }
 
 // Only full floods expose the complete cost field. Point queries can stop
 // once Dijkstra settles the destination, even with zero-cost hero meetings.
-function search(s: GameState, hero: Hero, avoid: ((m: MapObj) => boolean) | undefined, meetingTile: number, target: number, approach = false): Flood {
+function search(s: GameState, hero: Hero, avoid: ((m: MapObj) => boolean) | undefined, meetingTile: number, target: number, approach = false, exploreDoors=false): Flood {
   const { w, h } = s.map;
   // Human routes can preview the purchase. AI commanders should pick an
   // affordable route or another objective when a harbor has no ship.
@@ -89,8 +89,10 @@ function search(s: GameState, hero: Hero, avoid: ((m: MapObj) => boolean) | unde
       continue;
     }
     doors.add(i);
-    if (o.doorMode !== 'exit' && o.link !== undefined &&
-      (s.players[hero.owner].ai || (s.players[hero.owner].explored[i] && s.players[hero.owner].explored[o.link]))) {
+    // Like a manual visit, an explorer may try a known entrance before seeing its exit.
+    // Never plan a shortcut through an entrance still hidden by fog.
+    const seen=s.players[hero.owner].explored;
+    if (o.doorMode !== 'exit' && o.link !== undefined && seen[i] && (exploreDoors || seen[o.link])) {
       links.set(i,o.link);
     }
   }

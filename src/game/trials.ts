@@ -1,5 +1,5 @@
 import { Combat, CW, type Rune } from './combat';
-import { T_ASH, T_GRASS, T_SNOW } from './types';
+import { T_ASH, T_GRASS, T_SAND, T_SNOW } from './types';
 
 type Troop = [id: string, count: number, x: number, y: number, original?: number];
 export interface Trial {
@@ -33,6 +33,12 @@ export const trials: Trial[] = [
     hint: 'Aim along the enemy line. Dragon breath hits the stack behind your target.',
     allies: [['emerald', 1, 1, 4]],
     enemies: [['imp', 18, 6, 4], ['demon', 5, 6, 5]],
+  },
+  {
+    id: 'bolt', name: 'Thread the Needle', terrain: T_SAND,
+    hint: 'Aim at the distant demons. The gold line must cross both enemy stacks.',
+    allies: [['marksman', 10, 1, 5]],
+    enemies: [['imp', 14, 4, 5], ['demon', 4, 9, 4]],
   },
 ];
 

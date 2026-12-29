@@ -2,6 +2,7 @@
  * planner as the rivals. These numbers measure AI progression, not human win rates.
  * npm run playtest -- [scenario id or all] [day limit] [hero index, 0 to 9 or all]
  */
+import { HOLD_DAYS } from '../src/game/beacons';
 import { Game } from '../src/game/game';
 import { MAPS } from '../src/game/mapgen';
 import { FACTIONS } from '../src/game/types';
@@ -55,6 +56,9 @@ for (const scenario of maps) {
             heroId,
             difficulty,
             winner: s.winner,
+            outcome: !game.human.alive ? 'elimination' : s.winner===null ? 'limit' :
+              s.dominion?.owner===s.winner && s.dominion.days>=HOLD_DAYS ? 'dominion' : 'conquest',
+            beacons:s.objects.filter(o=>o.type==='beacon').map(o=>o.owner),
             day: s.day,
             idle: longestIdle,
             quiet: s.day - lastProgress,
