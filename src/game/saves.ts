@@ -120,7 +120,7 @@ function valid(s: GameState) {
   }
   const { w, h, terrain, decor, tileH, name } = s.map;
   const levels = s.map.levels;
-  if (!integer(w, 1, 128) || !integer(h, 1, levels === 2 ? 256 : 128) || (name !== undefined && !label(name)))
+  if (!integer(w, 1, 160) || !integer(h, 1, levels === 2 ? 320 : 160) || (name !== undefined && !label(name)))
     return false;
   if (levels !== undefined && ((levels !== 1 && levels !== 2) || h !== w * levels)) return false;
   const tiles = (a: number[], max: number) => a.length === w * h && list(a, (n) => integer(n, 0, max));
@@ -215,7 +215,7 @@ function valid(s: GameState) {
       s.towns,
       (t) =>
         placed(t) &&
-        owner(t.owner) &&
+        (t.owner===-1 || owner(t.owner)) &&
         label(t.name) &&
         faction(t.faction) &&
         army(t.garrison) &&

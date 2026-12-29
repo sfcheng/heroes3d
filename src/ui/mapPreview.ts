@@ -10,7 +10,7 @@ export function mapPreview(scenario: Scenario, underground = false) {
   const key = scenario.id + (underground ? '-below' : '');
   const existing = previews.get(key);
   if (existing) return existing;
-  const { map, towns, objects } = generateMap({ s: scenario.seed }, 1, scenario);
+  const { map, towns, objects, freeCities=[] } = generateMap({ s: scenario.seed }, 1, scenario);
   const { w } = map;
   const offset = underground ? w*w : 0;
   const layer = (values: number[]) => values.slice(offset,offset+w*w);
@@ -90,6 +90,15 @@ export function mapPreview(scenario: Scenario, underground = false) {
     c.fillStyle = terrainInk[t];
     c.fillRect(i%w-1,Math.floor(i/w)-1,3,3);
   });
+  c.textAlign='center';
+  c.font='bold 9px Georgia';
+  c.lineWidth=1.4;
+  for(const {x,y} of freeCities) if((y>=w)===underground) {
+    c.strokeStyle='#24160e';
+    c.fillStyle='#ffeabd';
+    c.strokeText('♜',x,y%w+3);
+    c.fillText('♜',x,y%w+3);
+  }
   previews.set(key, {canvas,towns});
   for (const o of objects) if (o.type === 'beacon' && (o.y>=w)===underground) {
     paintBeacon(c, o.x+.5, o.y%w+.5, w/32, '#ffcf62');

@@ -25,7 +25,7 @@ export function addAdventureSites(g: GenResult, seed: number) {
     { w, terrain } = map;
   const limit = towns.some(t => t.y >= w) ? terrain.length : w * w;
   const land = (t: number) => t >= 0 && t < limit && tilePassable(map, t) && terrain[t] !== T_WATER;
-  const reserved = new Set([...towns, ...objects].map((o) => o.y * w + o.x));
+  const reserved = new Set([...towns, ...(g.freeCities??[]), ...objects].map((o) => o.y * w + o.x));
   const guards = new Set<number>();
   const ring = [1, w + 1, w, w - 1, -1, -w - 1, -w, -w + 1];
   for (const o of objects) if (o.type === 'monster') for (const d of ring) guards.add(o.y * w + o.x + d);

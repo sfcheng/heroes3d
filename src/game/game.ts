@@ -1,6 +1,6 @@
 import { pick, rnd, rndInt, shuffle, type Rng } from '../core/util';
 import { buildingDef, buildingsFor, downgradeCapitol, fortificationLevel, HERO_COST, HERO_LIMIT, marketRate } from '../data/buildings';
-import { CREATURES, promotionCost } from '../data/creatures';
+import { BASE_CREATURES, CREATURES, promotionCost } from '../data/creatures';
 import { ARTIFACTS, CLASS_WEIGHTS, HERO_DEFS, HEROES, MAX_SKILLS, SKILL_LIST } from '../data/heroes';
 import { GUILD_RANKS, maxSpellLevel, SCHOOLS, SPELL_LIST, SPELLS, TRAVEL_SPELLS } from '../data/spells';
 import { aiTurn } from './ai';
@@ -186,6 +186,18 @@ export class Game {
       g.reveal(p.id, pos.x, pos.y - 1, VISION + 2);
       for (const o of s.objects) if (o.type === 'beacon') g.reveal(p.id, o.x, o.y, 2);
     });
+    for(const city of gen.freeCities??[]) {
+      const deep=city.y>=s.map.w;
+      const garrison=emptyArmy();
+      for(const tier of [2,deep?4:3]) {
+        const unit=BASE_CREATURES.find(c=>c.faction===city.faction && c.tier===tier)!;
+        garrison[tier-1]={id:unit.id,n:Math.ceil((deep?2350:1350)*[.7,1,1.35][o.difficulty]/unit.power)};
+      }
+      const town:Town={...city,id:s.nextId++,owner:-1,garrison,avail:{},built:false,spells:g.rollGuild(),
+        buildings:['hall1','tavern','dwell1','dwell2',...(deep?['fort','guild1']:['market'])]};
+      s.towns.push(town);
+      g.grow(town);
+    }
     g.advanceHunt();
     return g;
   }
@@ -1324,7 +1336,7 @@ export class Game {
     }
     for (const t of s.towns) {
       t.built = false;
-      if (newWeek) this.grow(t);
+      if (newWeek && t.owner>=0) this.grow(t);
     }
     if (newWeek) {
       for (const o of s.objects) if (o.type === 'monster') {

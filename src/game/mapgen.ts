@@ -30,12 +30,15 @@ export const MAPS = [
   { id: 'delta', name: 'The Five Reeds', size: 80, seed: 4813, beacons: 5 },
   { id: 'tideglass', name: 'Tideglass', size: 128, seed: 5213, levels: 2, underground: [1, 3], beacons: 5 },
   { id: 'meridian', name: 'Black Meridian', size: 128, seed: 6029, levels: 2, underground: [0, 3], beacons: 5 },
+  { id: 'sapphire', name: 'Sapphire Expanse', size: 160, seed: 7031, levels: 2, underground: [1,2], frontier: true },
+  { id: 'riftlands', name: 'Ashen Fjords', size: 144, seed: 8147, levels: 2, underground: [0,3], frontier: true },
 ] as const;
 export type Scenario = typeof MAPS[number];
 
 export interface GenResult {
   map: GameMap;
   towns: { x: number; y: number }[];
+  freeCities?: { x:number; y:number; name:string; faction:import('./types').FactionId }[];
   objects: ObjSeed[];
 }
 

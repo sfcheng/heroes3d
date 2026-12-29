@@ -174,7 +174,7 @@ function pickTarget(g: Game, p: Player, h: Hero): Target | null {
         reinforcements += Math.min(count, maxAffordable(p.res, c.cost)) * c.power;
       }
       if (reinforcements > armyPower(h.army) * 0.25) consider(t.x, t.y, 8000);
-    } else if (aggressive) {
+    } else if (aggressive || t.owner<0) {
       const visitor = g.heroAt(t.x, t.y);
       const guard = g.townHero(t);
       const defence = ((guard ? heroPower(guard) : armyPower(t.garrison)) + (visitor ? heroPower(visitor) : 0))

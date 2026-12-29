@@ -63,6 +63,13 @@ In **Tideglass**, four outer beacons sit beside surface mines and a fifth lies b
 
 In new games of either mode, warbands with mixed troops guard selected artifacts, gold mines and beacons. Right-click the guard to scout its army. A defeated warband awards either 1,000 gold or rescued troops from the victor’s faction. Surviving guards keep their losses between fights.
 
+### Twelve-town campaigns
+
+Four players compete for eight independent towns. Pale towers in the map preview mark neutral garrisons. Coastal markets offer trade, while underground forts protect mage guilds. Each town starts with one week of recruits and begins accumulating more after capture.
+
+- **Sapphire Expanse** (160 × 160 per layer) connects northern and southern archipelagos through a flooded underground basin. Cross the central causeways for the vault or skirt the lake to take the outer towns.
+- **Ashen Fjords** (144 × 144 per layer) links coastal valleys along two mountain ridges. Sail around the volcanic island or fight through the tunnels across a lava rift.
+
 ### Extra-large campaigns
 
 Each of these maps has two 128 × 128 layers, ten harbors, eight paired passages and two towns on each layer. Switch layers in the New Game preview to compare starting positions. Blue marks your town.

@@ -478,7 +478,8 @@ function checkMaps() {
     const g = Game.create({ scenario, difficulty: 1 });
     const { map, objects, towns } = g.state;
     const seats = ['triad','caldera'].includes(scenario.id) ? 3 : ['basin','delta'].includes(scenario.id) || map.levels ? 4 : 2;
-    assert(towns.length === seats && g.state.players.filter((p) => p.ai).length === seats - 1, scenario.name + ' rivals');
+    const starts=towns.filter(t=>t.owner>=0);
+    assert(starts.length === seats && towns.length===seats+('frontier' in scenario?8:0) && g.state.players.filter((p) => p.ai).length === seats - 1, scenario.name + ' rivals');
     assert(new Set(g.state.players.map((p) => p.color)).size === seats, 'duplicate player colors');
     assert(new Set(g.state.heroes.map((h) => h.defId)).size === seats, 'duplicate starting hero');
     const geometry = JSON.stringify(map);
@@ -489,7 +490,7 @@ function checkMaps() {
     }
     const mines = objects.filter((o) => o.type === 'mine');
     assert(RES_IDS.every((res) => mines.some((o) => o.res === res)), scenario.name + ' missing mine');
-    for (const town of towns) {
+    for (const town of starts) {
       const hero = g.visitingHero(town)!;
       const fl = flood(g.state, hero);
       for (const res of ['wood', 'ore']) {
@@ -500,8 +501,8 @@ function checkMaps() {
     g.state.objects = objects.filter((o) => o.type !== 'monster');
     if ('underground' in scenario) {
       const { w, terrain } = map;
-      assert(towns.filter(t => t.y >= w).length === 2, scenario.name + ' underground towns');
-      for (const town of towns) {
+      assert(towns.filter(t => t.y >= w).length === ('frontier' in scenario?6:2), scenario.name + ' underground towns');
+      for (const town of starts) {
         const reach = flood(g.state, g.visitingHero(town)!);
         assert(towns.every(t => Number.isFinite(reach.cost[t.y*w+t.x])), scenario.name + ' unreachable rival');
         assert(Number.isFinite(reach.cost[(w+w/2)*w+w/2+1]), scenario.name + ' unreachable vault');
@@ -515,6 +516,13 @@ function checkMaps() {
       assert(ports.length === 10 && ports.every(i => ocean.has(i+1) || ocean.has(i-1)), scenario.name + ' landlocked port');
     }
     const fl = flood(g.state, g.visitingHero(towns[0])!);
+    if ('frontier' in scenario) {
+      const artifacts=objects.filter(o=>o.type==='artifact');
+      assert(artifacts.length>=32 && artifacts.every(o=>isFinite(fl.cost[o.y*map.w+o.x])), scenario.name+' relic routes');
+      assert(towns.filter(t=>t.owner===-1).every(t=>t.garrison.filter(Boolean).length===2),scenario.name+' garrisons');
+      for(const t of starts) for(const res of ['wood','ore'])
+        assert(mines.filter(o=>o.res===res).every(o=>Math.hypot(o.x-t.x,o.y-t.y)>=7),scenario.name+' crowded start');
+    }
     assert(towns.every((t) => isFinite(fl.cost[t.y * map.w + t.x])), scenario.name + ' disconnected castles');
     assert(mines.every((o) => isFinite(fl.cost[o.y * map.w + o.x])), scenario.name + ' inaccessible mine');
   }

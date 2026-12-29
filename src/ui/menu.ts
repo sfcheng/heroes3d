@@ -114,6 +114,7 @@ export function showSetup(
         preview.append(toggle);
       }
       const extra =
+        'frontier' in scenario ? ' · 12 towns · Ships · Underground' :
         'levels' in scenario ? (scenario.levels === 2 ? ' · Ships · Underground' : ' · Ships · Islands') : '';
       info.textContent = `${scenario.size} × ${scenario.size} · ${preview.querySelector('canvas')!.dataset.rivals} AI${extra}`;
     }

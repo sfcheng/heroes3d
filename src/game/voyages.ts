@@ -22,7 +22,11 @@ export function voyageMap(r: Rng, difficulty: number, scenario: Extract<Scenario
   const centre = point(mid,mid);
   const outposts = [point(mid,edge),point(far,mid),point(mid,far),point(edge,mid)];
   const deep: readonly number[] = 'underground' in scenario ? scenario.underground : [];
-  if (id === 'tideglass') {
+  if (id === 'sapphire') {
+    outposts.splice(0,4,point(71,25),point(137,76),point(89,134),point(22,83));
+  } else if (id === 'riftlands') {
+    outposts.splice(0,4,point(78,35),point(110,66),point(66,108),point(33,78));
+  } else if (id === 'tideglass') {
     outposts.splice(0, 4, point(64,16), point(108,66), point(64,111), point(19,61));
   } else if (id === 'meridian') {
     outposts.splice(0, 4, point(57,32), point(96,59), point(71,95), point(31,68));
@@ -41,6 +45,8 @@ export function voyageMap(r: Rng, difficulty: number, scenario: Extract<Scenario
     outposts[3].x-=6;
   }
   const objects: ObjSeed[] = [];
+  const frontier='frontier' in scenario;
+  const freeCities:NonNullable<GenResult['freeCities']>=[];
   function set(x:number,y:number,t:number,height=0.19,d=0) {
     const i = at(x,y);
     terrain[i]=t; decor[i]=d; tileH[i]=Math.round(height*100)/100;
@@ -48,6 +54,8 @@ export function voyageMap(r: Rng, difficulty: number, scenario: Extract<Scenario
   const phase = rnd(r)*6;
   const wave = (x:number,y:number) => Math.sin(x*.24+phase)*Math.cos(y*.17)+.48*Math.sin(y*.44+x*.34)+.26*Math.cos(x*.95-y*.69);
   const climates = id === 'tideglass' ? [T_SAND,T_SNOW,T_MARSH,T_GRASS] :
+    id === 'riftlands' ? [T_ASH,T_SNOW,T_MARSH,T_SAND] :
+    id === 'sapphire' ? [T_GRASS,T_MARSH,T_SNOW,T_SAND] :
     id === 'meridian' ? [T_ASH,T_GRASS,T_SNOW,T_MARSH] :
     id === 'ember' ? [T_ASH,T_SNOW,T_GRASS,T_SAND] :
     id === 'sunken' ? [T_MARSH,T_SNOW,T_SAND,T_GRASS] :
@@ -65,13 +73,24 @@ export function voyageMap(r: Rng, difficulty: number, scenario: Extract<Scenario
       if (deep.length) {
         const a = k * 1.9 + phase;
         const u = dx*Math.cos(a) + dy*Math.sin(a), v = dy*Math.cos(a) - dx*Math.sin(a);
-        const size = k === 4 ? 15 : k < 4 ? (id === 'corsair' ? 16 : 21) : 10;
+        const size = k === 4 ? 15 : k < 4 ? (frontier?25:id === 'corsair' ? 16 : 21) : frontier?15:10;
         d = size - Math.hypot(u*.83, v*1.15) + 2.6*Math.sin(3*Math.atan2(v,u)+phase);
       }
       if (d>depth) { depth=d; region=k; }
     });
     // Two polar continents on Frostfire, western and eastern crescents on Hollow Crown.
-    if (id === 'tideglass') {
+    if(frontier) {
+      // The Expanse has two island chains. In the fjords, two jagged
+      // north-south ridges link the home valleys to the trading ports.
+      const fjord=id==='riftlands';
+      const u=fjord?y:x,v=fjord?x:y;
+      const ridge=edge+7*Math.sin(u*.098+phase)+3*Math.cos(u*.24);
+      const shelf=Math.min(u-12,w-u-12,(fjord?10:6)-Math.abs(Math.min(v,w-1-v)-ridge));
+      if(shelf>depth) {
+        depth=shelf;
+        region=y<mid?(x<mid?2:1):(x<mid?0:3);
+      }
+    } else if (id === 'tideglass') {
       // Each home shore tapers into two narrow capes, shy of the prize islands.
       const a = Math.abs(x-mid), b = Math.abs(y-mid);
       const cape = Math.min(7-Math.abs(a+b-64),Math.min(a,b)-14);
@@ -109,7 +128,9 @@ export function voyageMap(r: Rng, difficulty: number, scenario: Extract<Scenario
     else if (region===4 && peak<5.4) set(x,y,T_MOUNTAIN,2.4-peak*.24+rnd(r)*.55);
     else if (depth>4 && rise>1.21) set(x,y,biome===T_ASH ? T_LAVA : T_MOUNTAIN,biome===T_ASH ? 0.06 : 1.1+rnd(r)*1.4);
     else {
-      const t = depth<1.2 && biome!==T_SNOW ? T_SAND : biome;
+      const upland=frontier && depth>3 && wave(x+45,y+21)+.55*Math.sin(x*.084-y*.11)>.48;
+      const t = depth<1.2 && biome!==T_SNOW ? T_SAND : upland ?
+        (biome===T_GRASS?T_MARSH:biome===T_SAND?T_ASH:biome===T_SNOW?T_GRASS:T_SAND) : biome;
       const brush = rnd(r)<(rise>.42 ? .39 : .05);
       set(x,y,t,.08+Math.min(depth,6)*.025+rise*.055,brush ? (t===T_ASH || t===T_SAND ? D_ROCK : D_TREE) : 0);
     }
@@ -162,7 +183,28 @@ export function voyageMap(r: Rng, difficulty: number, scenario: Extract<Scenario
       set(x,surface+5,T_STAIRS);
       set(x,surface+5+w,T_STAIRS);
     }
-    mine(x-4,y-3,'wood'); mine(x+3,y+3,'ore');
+    // Bend two separate trails around the keep. Alternate the longer
+    // expedition and the resource it leads to by coast and scenario.
+    const flip=(scenario.seed+Math.floor(scenario.seed/7)+k)%2;
+    for(const side of [-1,1]) {
+      const res=(side<0)!==!!flip?'wood':'ore';
+      const length=7+(scenario.seed+3*k+(side<0?3:0))%6;
+      const bend=side<0?-sign:sign;
+      let tx=x,ty=y;
+      for(let j=4;j<=length;j++) {
+        const drift=frontier && (k+side+1)%3===0 ? (j-4)*.53 : 0;
+        tx=x+bend*(3+Math.round(drift+1.6*Math.sin((j-4)*.54+k)));
+        ty=y+side*j;
+        for(let dx=-1;dx<=1;dx++) {
+          const i=at(tx+dx,ty);
+          if([T_STAIRS,T_PORT,T_ROAD].includes(terrain[i])) continue;
+          set(tx+dx,ty,dx===0 && j<length?T_ROAD:below?T_CAVERN:climates[k]);
+        }
+      }
+      mine(tx,ty,res);
+      const flank=tx+bend*2;
+      if(terrain[at(flank,ty)]!==T_WATER) set(flank,ty,below?T_CAVERN:climates[k],.42,res==='wood'?D_TREE:D_ROCK);
+    }
     objects.push({x:x-2,y:y+2,type:'chest',amount:1000},
       {x:x+2,y:y-3,type:'resource',res:'gold',amount:900},
       {x:x-3,y:y+4,type:'resource',res:'wood',amount:6});
@@ -237,12 +279,34 @@ export function voyageMap(r: Rng, difficulty: number, scenario: Extract<Scenario
     if ('beacons' in scenario) objects.push({x:mid,y:y-1,type:'beacon',beacon:1,owner:-1});
   }
 
+  if(frontier) {
+    const names=id==='sapphire'
+      ? ['Pearlwatch','Reedhaven','Summerfall','Whitecap','Nightwell','Cinderdeep','Starvault','Duskmere']
+      : ['Saltspire','Fenmarket','Briarhold','Coldwater','Ashkeep','Hollowgate','Red Quarry','Moonrift'];
+    const factions=['academy','sylvan','haven','haven','necropolis','inferno','academy','necropolis'] as const;
+    for(let k=0;k<8;k++) {
+      const below=k>=4;
+      const x=below?Math.round(w*(k===4||k===7 ? .33 : .67)):outposts[k].x;
+      const y=below?w+Math.round(w*(k<6 ? .33 : .67)):outposts[k].y-6;
+      freeCities.push({x,y,name:names[k],faction:factions[k]});
+      const ground=below?T_CAVERN:biomes[k+5];
+      for(let dy=-5;dy<=4;dy++) for(let dx=-5;dx<=5;dx++) {
+        if(Math.hypot(dx,dy)>5.25) continue;
+        const wall=Math.abs(dx)<=1 && dy<0 && dy>=-2;
+        set(x+dx,y+dy,ground,.2,wall?D_STRUCT:0);
+      }
+      for(let j=0;j<=4;j++) set(x+Math.round(Math.sin(j*.8)),y+j,T_ROAD);
+      mine(x+(k%2?4:-4),y-1,k%2?'wood':'ore');
+    }
+  }
   // Leave an open ring around every permanent site.
   const candidates:number[]=[];
   const walkable=(i:number)=>!decor[i] && ![T_WATER,T_LAVA,T_MOUNTAIN,T_STAIRS,T_PORT].includes(terrain[i]);
   for(let i=0;i<w*h;i++){
     const x=i%w,y=Math.floor(i/w);
-    if(!walkable(i) || terrain[i]===T_ROAD || towns.some(p=>Math.hypot(x-p.x,y-p.y)<7)) continue;
+    if(!walkable(i) || terrain[i]===T_ROAD || freeCities.some(p=>Math.hypot(x-p.x,y-p.y)<5)) continue;
+    // Keep both the gate and its projected surface harbor clear.
+    if(towns.some(p=>Math.hypot(x-p.x,y-p.y)<7 || Math.hypot(x-p.x,y-p.y%w)<7)) continue;
     if([-w-1,-w,-w+1,-1,1,w-1,w,w+1].every(d=>walkable(i+d))) candidates.push(i);
   }
   const arts=shuffle(r,[...ARTIFACT_LIST]);
@@ -256,7 +320,10 @@ export function voyageMap(r: Rng, difficulty: number, scenario: Extract<Scenario
       const slot=n++%16;
       if(slot===0) mine(x,y,'gold');
       else if(slot===1 || slot===2) mine(x,y,pick(r,rare));
-      else if(slot===3 && arts.length) objects.push({x,y,type:'artifact',artifact:arts.pop()!.id});
+      else if((slot===3 || frontier && slot===9) && (frontier || arts.length)) {
+        if(!arts.length) arts.push(...shuffle(r,[...ARTIFACT_LIST]));
+        objects.push({x,y,type:'artifact',artifact:arts.pop()!.id});
+      }
       else if(slot===4) objects.push({x,y,type:'learnStone'});
       else if(slot===5) objects.push({x,y,type:'statStone',stat:pick(r,['atk','def','sp','kn'] as const)});
       else if(slot===6) objects.push({x,y,type:'well'});
@@ -291,5 +358,5 @@ export function voyageMap(r: Rng, difficulty: number, scenario: Extract<Scenario
       objects.push({...best,type:'chest',amount:1500});
     }
   }
-  return {map,towns,objects};
+  return {map,towns,objects,freeCities};
 }

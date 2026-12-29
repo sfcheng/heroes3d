@@ -359,7 +359,7 @@ console.log('Journal history · location, hidden events, loss, size limit and va
 
 for(const scenario of MAPS) {
   const initial=Game.create({scenario,difficulty:1}).state;
-  for(let startingSeat=1;startingSeat<initial.towns.length;startingSeat++) {
+  for(let startingSeat=1;startingSeat<initial.players.length;startingSeat++) {
     const game=Game.create({scenario,difficulty:1,startingSeat});
     const s=game.state,chosen=initial.towns[startingSeat],hero=game.heroesOf(0)[0];
     assert.deepEqual([hero.x,hero.y],[chosen.x,chosen.y]);

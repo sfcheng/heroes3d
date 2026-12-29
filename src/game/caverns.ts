@@ -64,7 +64,30 @@ export function carveCaverns(map: GameMap, shafts: Point[], outposts: Point[], l
 
   const [nw, n, ne, e, se, s, sw, west] = doors;
   const tunnel = (...points: XY[]) => run(voids, 3.6, ...points);
-  if (layout === 'tideglass') {
+  if (layout === 'sapphire' || layout === 'riftlands') {
+    const a=at(33,33), b=at(67,33), c=at(67,67), d=at(33,67);
+    tunnel(nw,a,n,b,ne);
+    tunnel(ne,b,e,c,se);
+    tunnel(se,c,s,d,sw);
+    tunnel(sw,d,west,a,nw);
+    for(const p of [a,b,c,d]) carve(voids,p,10,9,0);
+    if(layout==='sapphire') {
+      // Two causeways through a drowned basin, with shortcuts to the vault.
+      carve(voids,at(50,50),31,25,.2);
+      carve(water,at(50,50),26,20,.2);
+      tunnel(a,at(44,49),at(50,50),at(59,55),c);
+      tunnel(b,at(54,43),at(50,50),at(41,59),d);
+      tunnel(nw,at(46,10),ne);
+      tunnel(sw,at(55,90),se);
+    } else {
+      run(fire,5,at(12,45),at(40,55),at(65,46),at(91,53));
+      tunnel(n,at(46,35),at(50,50),at(54,64),s);
+      tunnel(a,at(46,35),b);
+      tunnel(d,at(54,64),c);
+      tunnel(west,at(12,32),nw);
+      tunnel(e,at(89,72),se);
+    }
+  } else if (layout === 'tideglass') {
     // Two loops joined at the waist. Bypass the lake by sea or fight for its isthmus.
     tunnel(nw, at(26,11), n, at(75,15), ne, at(66,34), at(50,50), at(31,35), nw);
     tunnel(sw, at(27,91), s, at(72,92), se, at(64,64), at(50,50), at(32,66), sw);
