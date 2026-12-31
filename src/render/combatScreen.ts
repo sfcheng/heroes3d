@@ -1323,14 +1323,29 @@ export class CombatScreen implements View {
         height: (rig.height + (rig.spec.wings?.span ?? 0) * rig.spec.scale * .35) * rig.root.scale.y,
         size: u.size,
       });
-      const fighters = [...actors].map(uid => bounds(this.units.get(uid)!));
+      const participants = [...actors].map(uid => this.units.get(uid)!);
+      const fighters = participants.map(bounds);
       const nearby = [...this.units.values()].filter(v => !actors.has(v.u.uid) && v.holder.parent && !v.fall);
       this.cam.pointerUp();
-      const restoreCamera = strikeCamera(this.cam, fighters, strikes[0].ranged, !!this.c.setup.town, nearby.map(bounds));
+      const restoreCamera = strikeCamera(this.cam, fighters, strikes[0].ranged, !!this.c.setup.town, nearby.map(bounds), strikes[0].bolt);
+      // Face the shooter during the cut, even for shots along a column of the board.
+      const defenders = strikes[0].ranged ? participants.slice(1) : [];
+      const facings = defenders.map(v => v.rig.root.rotation.y);
+      // Fitting long shots on portrait screens can put both stacks beyond the fog line.
+      const fog = this.scene.fog;
+      if (fog instanceof THREE.Fog && this.cam.dist + 2 > fog.near) {
+        const near = this.cam.dist + 2;
+        this.scene.fog = new THREE.Fog(fog.color, near, near + fog.far - fog.near);
+      }
       this.inCloseUp = true;
       try {
+        for (const v of defenders) this.faceTarget(v.rig, fighters[0].position.clone().sub(v.holder.position));
         await this.playEvents(events.slice(first, end));
       } finally {
+        defenders.forEach((v, i) => {
+          if (!v.u.dead) v.rig.root.rotation.y = facings[i];
+        });
+        this.scene.fog = fog;
         restoreCamera();
         this.inCloseUp = false;
       }

@@ -201,7 +201,7 @@ for (const trial of trials) {
   }
 }
 // Both camera cuts must take effect without an animation frame.
-for (const aspect of [16 / 9, 390 / 844]) {
+for (const aspect of [16 / 9, 390 / 844, 32 / 9]) {
   const cam = new OrbitCam();
   cam.camera.aspect = aspect;
   cam.camera.updateProjectionMatrix();
@@ -223,9 +223,29 @@ for (const aspect of [16 / 9, 390 / 844]) {
   }
   restoreMelee();
   assert.deepEqual(pose(), original);
-  const restoreShot = strikeCamera(cam, [fighter(0, 5), ...pair], true, false);
-  assert.equal(cam.target.x, 5.5, 'Piercing shot frames both impacts');
-  restoreShot();
+  for (const [a, b] of [
+    [fighter(0, 5), fighter(11, 5)],
+    [fighter(6, 1), fighter(6, 8)],
+    [fighter(11, 9), fighter(0, 0)],
+    [fighter(2, 2), { ...fighter(4, 3), height: 2.2, size: 2 }],
+  ]) {
+    const restoreShot = strikeCamera(cam, [a, b], true, false);
+    const [left, right] = [a, b].map(f => f.position.clone().project(cam.camera));
+    assert(Math.abs(left.y - right.y) < 1e-8, 'Both stacks stand on the same screen line');
+    assert(Math.abs(left.x + right.x) < 1e-8 && left.x * right.x < 0, 'Shot is centered between stacks');
+    for (const f of [a, b]) {
+      const head = f.position.clone().setY(f.height).project(cam.camera);
+      assert(Math.abs(head.x) < .9 && Math.abs(head.y) < .8, 'Shooter and target fit the frame');
+    }
+    restoreShot();
+    assert.deepEqual(pose(), original);
+  }
+  const line = [fighter(0, 5), fighter(2, 5.5), fighter(9, 5)];
+  const restoreBolt = strikeCamera(cam, line, true, false, [], { endX: 12, endY: 5 });
+  assert.equal(cam.target.x, 4.5, 'Piercing shot includes the shooter and the last impact');
+  assert.equal(cam.target.z, 5, 'A grazed stack must not change the camera angle');
+  for (const f of line) assert(Math.abs(f.position.clone().project(cam.camera).x) < .9);
+  restoreBolt();
   assert.deepEqual(pose(), original);
 }
 console.log('Tactics passed · terrain, flanks, forecasts, springs, AI, quick combat, trials and attack camera');

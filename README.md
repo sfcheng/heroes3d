@@ -138,7 +138,7 @@ Outmatched computer heroes can flee in quick or live battles. They can offer gol
 
 The Settings panel controls graphics, battle speed, attack close-ups, rival movement, first-day tips, master volume and town music. Try Performance on devices that struggle with detailed shadows.
 
-Enable **Attack close-ups** in Settings or use the camera button beside Speed in battle. The camera cuts directly to melee exchanges and ranged impacts, then cuts back to your previous view after the last hit. This preference starts off and is saved on your device.
+Enable **Attack close-ups** in Settings or use the camera button beside Speed in battle. The camera cuts directly to the action. Ranged shots show the shooter and target together from the side. Your previous view returns after the last hit. This preference starts off and is saved on your device.
 
 ## Elemental magic
 
