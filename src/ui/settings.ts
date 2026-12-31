@@ -1,5 +1,5 @@
 import type { App } from '../app';
-import { battleSpeed, graphics, rivalMovement, tips } from '../core/preferences';
+import { attackCloseUps, battleSpeed, graphics, rivalMovement, tips } from '../core/preferences';
 import { getVolume, getMusicVolume, isMuted, setMuted, setMusicVolume, setVolume, sfx } from './audio';
 import { h, dialog } from './dialog';
 import './settings.css';
@@ -32,6 +32,7 @@ export async function settings(app?: App) {
   }
   choices('Graphics', graphics, '', () => app?.engine.applyGraphics());
   choices('Battle speed', battleSpeed, '×');
+  choices('Attack close-ups', attackCloseUps);
   choices('Rival movement', rivalMovement);
   choices('First day tips', tips, '', () => app?.hud.update());
   const audio = h('div', 'volume-row');

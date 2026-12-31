@@ -797,6 +797,14 @@ button.commander-frame > span {display:flex;align-items:center;justify-content:c
 .turn-now .turn { width: 70px; height: 70px; box-shadow: 0 0 14px #ffe680; }
 .combat-buttons { display: grid; grid-template-columns: repeat(3, auto); gap: 6px; flex: none; }
 .combat-buttons .btn[hidden] {display:none}
+.battle-view-controls {display:flex;gap:3px;}
+.battle-view-controls .btn {padding-inline:6px;flex:1;white-space:nowrap;}
+.battle-view-controls .btn.attack-camera {display:grid;place-items:center;padding:2px 5px;min-width:32px;flex:none;}
+.attack-camera svg {width:21px;height:21px;}
+.attack-camera.active {color:#c7ffb5;}
+@media(max-width:510px) {
+  .battle-view-controls .speed-label {display:none;}
+}
 .modal:has(.grace-list) {width:min(390px,96vw)}
 .grace-list {display:grid;gap:6px}
 .grace-power,.grace-target {display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;text-align:left}

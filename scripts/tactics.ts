@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { Vector3 } from 'three';
+import { OrbitCam } from '../src/render/engine';
+import { strikeCamera } from '../src/render/strikeCamera';
 import { Combat, CW, CH, unitHp, type BattleSetup } from '../src/game/combat';
 import { aiAct, autoResolve, previewBattle } from '../src/game/combatAI';
 import { trialBattle, trials } from '../src/game/trials';
@@ -197,4 +200,35 @@ for (const trial of trials) {
     assert.equal(c.winner, 0, 'AI should choose the two-target line');
   }
 }
-console.log('Tactics passed · terrain, flanks, forecasts, springs, AI, quick combat and trials');
+// A strike can interrupt a custom orbit. Sampling the return must not accumulate drift.
+for (const aspect of [16 / 9, 390 / 844]) {
+  const cam = new OrbitCam();
+  cam.camera.aspect = aspect;
+  cam.camera.updateProjectionMatrix();
+  cam.target.set(3.25, 0, 7.75);
+  cam.yaw = 7.82;
+  cam.pitch = .9;
+  cam.dist = 24;
+  const pose = () => [cam.yaw, cam.pitch, cam.dist, ...cam.target];
+  const original = pose();
+  const fighter = (x: number, z: number) => ({ position: new Vector3(x, 0, z), size: 1, height: 1.2 });
+  const pair = [fighter(5, 5), fighter(6, 5)];
+  const melee = strikeCamera(cam, pair, false, false);
+  melee(1);
+  assert(cam.dist < original[2]);
+  cam.apply();
+  cam.camera.updateMatrixWorld();
+  for (const f of pair) {
+    const p = f.position.clone().setY(f.height).project(cam.camera);
+    assert(Math.abs(p.x) < 1 && Math.abs(p.y) < 1);
+  }
+  melee(.5);
+  melee(0);
+  assert.deepEqual(pose(), original);
+  const shot = strikeCamera(cam, [fighter(0, 5), ...pair], true, false);
+  shot(1);
+  assert.equal(cam.target.x, 5.5, 'Piercing shot frames both impacts');
+  shot(0);
+  assert.deepEqual(pose(), original);
+}
+console.log('Tactics passed · terrain, flanks, forecasts, springs, AI, quick combat, trials and attack camera');

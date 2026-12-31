@@ -136,7 +136,9 @@ Heroes can leave during deployment or on a friendly turn. **Flee** abandons the 
 
 Outmatched computer heroes can flee in quick or live battles. They can offer gold to surrender between actions on the live battlefield. Accept to win the battle and collect their payment. Refuse to resume the fight.
 
-The Settings panel controls graphics, battle speed, rival movement, first-day tips, master volume and town music. Try Performance on devices that struggle with detailed shadows.
+The Settings panel controls graphics, battle speed, attack close-ups, rival movement, first-day tips, master volume and town music. Try Performance on devices that struggle with detailed shadows.
+
+Enable **Attack close-ups** in Settings or use the camera button beside Speed in battle. The camera frames melee exchanges and ranged impacts, then returns to your previous view. This preference starts off and is saved on your device.
 
 ## Elemental magic
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CombatEffects } from './combatEffects';
+import { strikeCamera } from './strikeCamera';
 import { lerp } from '../core/util';
 import { ABILITY_TEXT } from '../data/creatures';
 import { HEROES } from '../data/heroes';
@@ -7,7 +8,7 @@ import { EFFECT_NAMES, SPELLS, type SpellDef } from '../data/spells';
 import { openSpellbook } from '../ui/spellbook';
 import { showControls } from '../ui/guide';
 import { runes } from '../ui/runes';
-import { battleSpeed } from '../core/preferences';
+import { attackCloseUps, battleSpeed } from '../core/preferences';
 import { spellIcon } from '../ui/illustrations';
 import {
   CH,
@@ -105,6 +106,7 @@ export class CombatScreen implements View {
   private pointer: PointerPosition | null = null;
   private cursor = 'default';
   private auto = false;
+  private inCloseUp = false;
   private ramparts: THREE.Mesh[] = [];
   private defenses: ReturnType<typeof rampart>[] = [];
   private catapult?: ReturnType<typeof siegeCart>;
@@ -390,7 +392,19 @@ export class CombatScreen implements View {
       b.setAttribute('aria-haspopup', 'dialog');
       b.hidden = !this.c.heroes[humanSide];
     }
-    mk('speed', 'Speed x1', 'Change animation speed', () => this.cycleSpeed());
+    mk('speed', '', 'Change animation speed', () => this.cycleSpeed());
+    mk('camera', `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+      <path d="M2 7h5l2-3h6l2 3h5v13H2Z"/><circle cx="12" cy="13" r="4"/><path d="M18 10h2"/>
+    </svg>`, '', () => {
+      attackCloseUps.set(attackCloseUps.get() === 'On' ? 'Off' : 'On');
+      this.refreshCameraButton();
+    });
+    this.btns.camera.classList.add('attack-camera');
+    this.btns.camera.setAttribute('aria-label', 'Attack close-ups');
+    this.refreshCameraButton();
+    const viewControls = h('div', 'battle-view-controls');
+    viewControls.append(this.btns.speed, this.btns.camera);
+    buttons.append(viewControls);
     mk('resolve', 'Finish', 'Resolve remaining turns from here', async () => {
       const turn = this.pending;
       if (!turn || this.trial || !(await dialog({
@@ -404,7 +418,7 @@ export class CombatScreen implements View {
     this.infoEl = h('div', 'combat-info');
     this.el.append(top, this.infoEl, bottom);
     uiRoot().append(this.el);
-    this.btns.speed.textContent = `Speed x${engine.speed}`;
+    this.refreshSpeedButton();
     this.refresh();
     this.say(`${setup.att.name} attacks ${setup.def.name}.`);
     if (setup.town) this.say(humanSide ? 'Siege · Defend the gate' : 'Siege · Click a wall to aim bombardment');
@@ -664,7 +678,18 @@ export class CombatScreen implements View {
   private cycleSpeed() {
     this.engine.speed = this.engine.speed >= 4 ? 1 : this.engine.speed * 2;
     battleSpeed.set(this.engine.speed === 4 ? '4' : this.engine.speed === 2 ? '2' : '1');
-    this.btns.speed.textContent = `Speed x${this.engine.speed}`;
+    this.refreshSpeedButton();
+  }
+
+  private refreshSpeedButton() {
+    this.btns.speed.innerHTML = `<span class="speed-label">Speed </span>${this.engine.speed}×`;
+  }
+
+  private refreshCameraButton() {
+    const enabled = attackCloseUps.get() === 'On';
+    this.btns.camera.classList.toggle('active', enabled);
+    this.btns.camera.setAttribute('aria-pressed', String(enabled));
+    this.btns.camera.title = `Attack close-ups · ${attackCloseUps.get()}`;
   }
 
   private async chooseGrace() {
@@ -849,6 +874,7 @@ export class CombatScreen implements View {
   }
 
   onPointerDown(e: PointerEvent) {
+    if (this.inCloseUp) return;
     this.cam.pointerDown(e);
     if (e.button === 2) {
       const tile = this.pick(e,true);
@@ -933,7 +959,7 @@ export class CombatScreen implements View {
   }
 
   onWheel(e: WheelEvent) {
-    this.cam.wheel(e);
+    if (!this.inCloseUp) this.cam.wheel(e);
   }
 
   onClick(e: PointerEvent) {
@@ -1283,6 +1309,45 @@ export class CombatScreen implements View {
   }
 
   private async play(events: CEvent[]) {
+    const strikes = attackCloseUps.get() === 'On' ? events.filter(e => e.t === 'strike') : [];
+    if (strikes.length) {
+      // Let movement finish first. Retaliations, second strikes and piercing
+      // hits share one shot, ending before any morale or subsequent action.
+      const first = events.indexOf(strikes[0]);
+      const end = events.indexOf(strikes[strikes.length - 1]) + 1;
+      await this.playEvents(events.slice(0, first));
+      const actors = new Set([strikes[0].from, ...strikes.map(e => e.uid)]);
+      const bounds = ({ holder, rig, u }: UnitView) => ({
+        position: holder.position,
+        // Rig height estimates the head. Leave room for raised wings as well.
+        height: (rig.height + (rig.spec.wings?.span ?? 0) * rig.spec.scale * .35) * rig.root.scale.y,
+        size: u.size,
+      });
+      const fighters = [...actors].map(uid => bounds(this.units.get(uid)!));
+      const nearby = [...this.units.values()].filter(v => !actors.has(v.u.uid) && v.holder.parent && !v.fall);
+      const frame = strikeCamera(this.cam, fighters, strikes[0].ranged, !!this.c.setup.town, nearby.map(bounds));
+      this.cam.pointerUp();
+      this.inCloseUp = true;
+      try {
+        const action = events.slice(first, end);
+        if (strikes[0].ranged) {
+          // Show the release in the wide view, arriving just before impact.
+          await Promise.all([this.engine.tween(.52, frame), this.playEvents(action)]);
+        } else {
+          await this.engine.tween(.42 * Math.sqrt(this.engine.speed), frame);
+          await this.playEvents(action);
+        }
+        await this.engine.tween(.38 * Math.sqrt(this.engine.speed), k => frame(1 - k));
+      } finally {
+        frame(0);
+        this.inCloseUp = false;
+      }
+      await this.playEvents(events.slice(end));
+    } else await this.playEvents(events);
+    this.refresh();
+  }
+
+  private async playEvents(events: CEvent[]) {
     // A single action can contain several impacts from the same projectile.
     const bolts = events.filter((e): e is Extract<CEvent, {t:'strike'}> => e.t === 'strike' && !!e.bolt);
     for (const e of events) {
@@ -1410,7 +1475,6 @@ export class CombatScreen implements View {
         }
       }
     }
-    this.refresh();
   }
 
   private float(uv: UnitView, text: string, color: string) {
@@ -1765,7 +1829,7 @@ export class CombatScreen implements View {
     }
     for (const [i, seal] of this.seals) seal.material.opacity = .91 + .09 * Math.sin(this.time * 2.6 + i);
     const keys = this.engine.keys;
-    if (this.engine.inputEnabled()) {
+    if (!this.inCloseUp && this.engine.inputEnabled()) {
       if (keys.has('KeyQ')) this.cam.yaw += dt * 1.2;
       if (keys.has('KeyE')) this.cam.yaw -= dt * 1.2;
       const sp = this.cam.dist * 0.8 * dt;
@@ -1782,7 +1846,7 @@ export class CombatScreen implements View {
     const resized = this.camera.view?.fullWidth !== w || this.camera.view.fullHeight !== h;
     this.camera.setViewOffset(w, h, 0, Math.round(h * 0.05), w, h);
     const pos = this.camera.position;
-    if (this.pointer && (x !== pos.x || y !== pos.y || z !== pos.z || resized)) this.updateHover(false);
+    if (this.pending && this.pointer && (x !== pos.x || y !== pos.y || z !== pos.z || resized)) this.updateHover(false);
     for (const uv of this.units.values()) {
       if (!uv.holder.parent) continue;
       uv.rig.update(dt * this.engine.speed);
