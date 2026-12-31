@@ -7,7 +7,7 @@ interface Fighter {
   size: number;
 }
 
-/** One reversible camera move, sampled from the original orbit even on the way back. */
+/** Cut to the strike immediately and return a callback to restore the player's view. */
 export function strikeCamera(cam: OrbitCam, fighters: Fighter[], ranged: boolean, siege: boolean, nearby: Fighter[] = []) {
   const { yaw, pitch, dist } = cam;
   const origin = cam.target.clone();
@@ -49,11 +49,15 @@ export function strikeCamera(cam: OrbitCam, fighters: Fighter[], ranged: boolean
     distance = Math.max(distance, near + width / (halfFov * cam.camera.aspect * .82), near + vertical / (halfFov * .68));
   }
 
-  return (progress: number) => {
-    const k = MathUtils.smoothstep(progress, 0, 1);
-    cam.target.lerpVectors(origin, center, k);
-    cam.yaw = yaw + turn * k;
-    cam.pitch = MathUtils.lerp(pitch, tilt, k);
-    cam.dist = MathUtils.lerp(dist, distance, k);
-  };
+  function cut(target: Vector3, angle: number, elevation: number, distance: number) {
+    cam.target.copy(target);
+    cam.yaw = angle;
+    cam.pitch = elevation;
+    cam.dist = distance;
+    cam.apply();
+    // Sound and hit labels can project positions before the next render.
+    cam.camera.updateMatrixWorld();
+  }
+  cut(center, yaw + turn, tilt, distance);
+  return () => cut(origin, yaw, pitch, dist);
 }

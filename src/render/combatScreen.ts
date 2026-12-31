@@ -1325,21 +1325,13 @@ export class CombatScreen implements View {
       });
       const fighters = [...actors].map(uid => bounds(this.units.get(uid)!));
       const nearby = [...this.units.values()].filter(v => !actors.has(v.u.uid) && v.holder.parent && !v.fall);
-      const frame = strikeCamera(this.cam, fighters, strikes[0].ranged, !!this.c.setup.town, nearby.map(bounds));
       this.cam.pointerUp();
+      const restoreCamera = strikeCamera(this.cam, fighters, strikes[0].ranged, !!this.c.setup.town, nearby.map(bounds));
       this.inCloseUp = true;
       try {
-        const action = events.slice(first, end);
-        if (strikes[0].ranged) {
-          // Show the release in the wide view, arriving just before impact.
-          await Promise.all([this.engine.tween(.52, frame), this.playEvents(action)]);
-        } else {
-          await this.engine.tween(.42 * Math.sqrt(this.engine.speed), frame);
-          await this.playEvents(action);
-        }
-        await this.engine.tween(.38 * Math.sqrt(this.engine.speed), k => frame(1 - k));
+        await this.playEvents(events.slice(first, end));
       } finally {
-        frame(0);
+        restoreCamera();
         this.inCloseUp = false;
       }
       await this.playEvents(events.slice(end));

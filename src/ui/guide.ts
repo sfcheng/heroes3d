@@ -96,7 +96,7 @@ const pages = {
     [upgradeIcon('archery'), 'Piercing Shot', 'Royal Marksmen hit every enemy on the gold line with one bolt. Allies are safe. Large enemies are hit once.'],
     [spellIcon('book'), 'Cast', 'On your hero’s turn, choose a spell and its target. Escape cancels aiming.', 'S'],
     [upgradeIcon('offense'), 'Finish', 'Resolve the remaining battle instantly on your turn. Your actions and losses stand. Open the results breakdown to review damage and healing.'],
-    [upgradeIcon('archery'), 'Attack close-ups', 'Use the camera beside Speed to zoom in on creature attacks. Your view returns after the last hit.'],
+    [upgradeIcon('archery'), 'Attack close-ups', 'Use the camera beside Speed to cut directly to creature attacks. Your view returns after the last hit.'],
     [spellIcon('resurrect'), 'Seraph', ABILITY_TEXT.divineGrace, 'H'],
     [buildingIcon('haven', 'tavern'), 'Flee', 'Lose all troops. Rehire your hero with all skills at any friendly tavern.'],
     [mineIcon('gold'), 'Surrender', 'Pay half the surviving army’s gold cost. Return with those troops for free at any friendly tavern. Refuse an enemy offer to keep fighting.'],
