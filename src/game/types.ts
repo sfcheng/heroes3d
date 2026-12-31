@@ -57,6 +57,8 @@ export interface Hero {
   spells: string[];
   skills: Record<string, number>;
   artifacts: string[];
+  /** Equipped subset of artifacts. Older campaigns infer the first item per slot. */
+  equipped?: string[];
   /** Ids of one-time map objects this hero has already used. */
   visited: number[];
 }

@@ -7,8 +7,8 @@ import { decree, edictLocked, planEdict, rareResource, STUDY_MANA, TRADE_GOLD } 
 import { decodeSave, encodeSave } from '../src/game/saves';
 import { postGuard, secureGate, supportFront } from '../src/game/ai';
 import { townWatch } from '../src/game/watch';
-import { armyCount, equipRelics, maxMana, maxMove } from '../src/game/rules';
-import { exchangeRelics, relicSets, setBonus } from '../src/game/relics';
+import { armyCount, artifactBonus, equipRelics, maxMana, maxMove } from '../src/game/rules';
+import { acquireArtifacts, exchangeRelics, packed, relicSets, setBonus, toggleArtifact, worn } from '../src/game/relics';
 import { ARTIFACT_LIST, HERO_DEFS } from '../src/data/heroes';
 import { landmarks } from '../src/game/atlas';
 import { MAPS } from '../src/game/mapgen';
@@ -231,6 +231,47 @@ console.log('Damage reports · overkill, friendly fire, multi-target damage and 
   equipRelics(a,b.artifacts);equipRelics(b,[]);
   assert.deepEqual([a.move,a.mana],before);
 }
+{
+  const g=Game.create({seed:123,difficulty:1}), a=g.heroesOf(0)[0], b=g.heroesOf(1)[0];
+  // Simulate a pre-equipment save with conflicting weapons and duplicates.
+  a.artifacts=['sword','sword','shield','banner','wand','tome','helm'];
+  const old=decodeSave(encodeSave(g.state,a.id))!.state.heroes.find(h=>h.id===a.id)!;
+  assert.deepEqual(worn(old),['sword','shield','banner','helm']);
+  assert.deepEqual(packed(old.artifacts,worn(old)),['sword','wand','tome']);
+  assert.equal(artifactBonus(old,'atk'),4);
+  assert.equal(artifactBonus(old,'sp'),0);
+  assert(!equipRelics(a,a.artifacts,['sword','wand']));
+  assert(!equipRelics(a,a.artifacts,['boots']));
+  const staff=toggleArtifact(worn(a),'wand');
+  equipRelics(a,a.artifacts,toggleArtifact(staff,'tome'));
+  assert.equal(artifactBonus(a,'sp'),6);
+  assert.equal(artifactBonus(a,'kn'),4);
+  assert.equal(artifactBonus(a,'atk'),0);
+  a.mana=maxMana(a);
+  equipRelics(a,a.artifacts,toggleArtifact(worn(a),'tome'));
+  assert.equal(a.mana,maxMana(a));
+  assert.deepEqual(decodeSave(encodeSave(g.state,a.id))!.state.heroes.find(h=>h.id===a.id)!.equipped,worn(a));
+  a.equipped=['shield','tome'];
+  assert(!decodeSave(encodeSave(g.state,a.id)));
+  a.equipped=['wand','helm'];
+  b.owner=a.owner;
+  acquireArtifacts(b,['sword','shield','shield']);
+  const trade=exchangeRelics(a,b)!;
+  assert(trade.swap(0,'wand'));
+  assert(!trade.swap(0,'boots'));
+  assert.deepEqual(trade.gear,[['helm','sword'],['shield','wand']]);
+  assert(trade.give(0,trade.draft[0].indexOf('tome')));
+  assert(!trade.gear[1].includes('tome'));
+  assert.deepEqual(trade.draft.flat().sort(),[...a.artifacts,...b.artifacts].sort());
+  assert.deepEqual(worn(a),['wand','helm']);
+  assert.deepEqual(worn(b),['sword','shield']);
+  assert(equipRelics(a,trade.draft[0],trade.gear[0]));
+  assert(equipRelics(b,trade.draft[1],trade.gear[1]));
+  assert.equal(artifactBonus(a,'atk'),3);
+  assert.equal(artifactBonus(b,'def'),3);
+  assert.equal(artifactBonus(b,'sp'),3);
+}
+console.log('Equipment · legacy saves, slots, duplicates, set changes, swaps and transfers passed');
 {
   const g=Game.create({scenario:MAPS[10],difficulty:1}),s=g.state,p=g.human;
   const h=g.heroesOf(0)[0], t=g.townsOf(0)[0];

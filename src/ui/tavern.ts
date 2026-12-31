@@ -6,6 +6,7 @@ import { heroStat } from '../game/rules';
 import { FACTION_NAMES, STAT_NAMES, type Town } from '../game/types';
 import { heroPortrait } from '../render/portraits';
 import { artifactButton } from './artifacts';
+import { packed, worn } from '../game/relics';
 import { bindDetails, creatureButton, dialog, h, resIcon } from './dom';
 import { heroStats, spellIcon, upgradeIcon } from './illustrations';
 import { learnedSkill } from './levelUp';
@@ -43,7 +44,13 @@ function offerCard(g: Game, town: Town, offer: Offer, error: string | null, hire
       profile.append(h('div', 'tavern-spell',
         `${spellIcon(id)}<span><b>${spell.name}</b> · ${spell.mana} mana<br>${spellDesc(spell, values[2], skills)}</span>`));
     }
-    if (hero) for (const id of hero.artifacts) profile.append(artifactButton(id,hero.artifacts));
+    if (hero) {
+      const gear=worn(hero);
+      for(const id of gear) profile.append(artifactButton(id,gear));
+      const bag=packed(hero.artifacts,gear);
+      if(bag.length) profile.append(h('h4','','Backpack'));
+      for(const id of bag) profile.append(artifactButton(id,gear,false));
+    }
     void dialog<void>({ title: d.name, body: profile, escape: undefined,
       buttons: [{ label: 'Close', value: undefined, primary: true }] });
   };

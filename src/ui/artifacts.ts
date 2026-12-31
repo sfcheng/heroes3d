@@ -1,5 +1,5 @@
 import { artifactFrame, artifactSheet } from '../art/artifacts';
-import { ARTIFACTS } from '../data/heroes';
+import { ARTIFACTS, SLOT_NAMES } from '../data/heroes';
 import { piecesHeld, setOf } from '../game/relics';
 import { bindDetails, dialog, h } from './dom';
 import { upgradeIcon } from './illustrations';
@@ -13,20 +13,20 @@ export function artifactIcon(id: string) {
     background-position:${100*x/(w-size)}% ${100*y/(h-size)}%"></i>`;
 }
 
-export function artifactButton(id: string,items:string[]) {
+export function artifactButton(id: string,items:string[],active=true) {
   const item = ARTIFACTS[id];
   const button = h('button', 'artifact-item', `${artifactIcon(id)}
     <span>${item.name}<small>${item.desc}</small></span><i aria-hidden="true">i</i>`);
   const inspect = async () => {
-    await showArtifact(id,undefined,items);
+    await showArtifact(id,undefined,items,active);
     button.focus();
   };
-  bindDetails(button, () => showArtifact(id,undefined,items));
+  bindDetails(button, () => showArtifact(id,undefined,items,active));
   button.onclick = inspect;
   return button;
 }
 
-export function showArtifact(id: string, finder?: string,items:string[]=[id]) {
+export function showArtifact(id: string, finder?: string,items:string[]=[id],active=items.includes(id)) {
   const item = ARTIFACTS[id];
   const effects = (['atk','def','sp','kn','luck','morale','move'] as const)
     .filter(k => item[k])
@@ -34,6 +34,7 @@ export function showArtifact(id: string, finder?: string,items:string[]=[id]) {
   const body = h('div', 'artifact-view', `
     <div class="artifact-display">${artifactIcon(id)}</div>
     ${finder ? `<h3>${item.name}</h3>` : ''}
+    <b>${SLOT_NAMES[item.slot]} · ${active?'Equipped':'Backpack'}</b>
     <div class="artifact-effects">${effects.join('')}${item.desc}</div>`);
   if (finder) {
     const name = h('small');
@@ -49,7 +50,7 @@ export function showArtifact(id: string, finder?: string,items:string[]=[id]) {
     const held=items.includes(piece);
     const icon=h('button',held?'owned':'',artifactIcon(piece));
     const info=ARTIFACTS[piece];
-    icon.title=info.name+' · '+info.desc+(held?' · Owned':' · Missing');
+    icon.title=info.name+' · '+info.desc+(held?' · Equipped':' · Not equipped');
     icon.setAttribute('aria-label',icon.title);
     icon.onfocus=icon.onmouseenter=icon.onclick=()=>{readout.textContent=icon.title;};
     strip.append(icon);

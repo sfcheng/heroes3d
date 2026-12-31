@@ -14,6 +14,7 @@ import { visitSite } from './ui/adventureSites';
 import { costHtml, dialog, hex, message, modalOpen } from './ui/dom';
 import { chestDialog, spoilsDialog, openHeroScreen } from './ui/heroScreen';
 import { showArtifact } from './ui/artifacts';
+import { worn } from './game/relics';
 import { inspectOnHold } from './ui/dialog';
 import { mapAction, mapCursors } from './ui/adventureCursors';
 import boatIcon from './art/boat.webp';
@@ -210,7 +211,8 @@ export class App {
       spoils: spoilsDialog,
       artifactFound: (hero, id) => {
         sfx('artifact');
-        return showArtifact(id, hero.name,hero.artifacts);
+        const gear=worn(hero);
+        return showArtifact(id,hero.name,gear,gear.includes(id) && hero.artifacts.indexOf(id)===hero.artifacts.length-1);
       },
       levelUp: (hero, lu) => levelUpDialog(hero, lu),
       message: (title, text) => message(title, text),

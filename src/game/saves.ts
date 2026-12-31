@@ -6,7 +6,8 @@ import { CREATURES } from '../data/creatures';
 import { ARTIFACTS, HEROES, SKILLS } from '../data/heroes';
 import { SPELLS } from '../data/spells';
 import { contracts, type Contract } from './expeditions';
-import { weekOf, xpForLevel } from './rules';
+import { maxMana, maxMove, weekOf, xpForLevel } from './rules';
+import { validEquipment, worn } from './relics';
 import { habitats } from './sites';
 import { tilePassable } from './path';
 import {
@@ -179,6 +180,7 @@ function valid(s: GameState) {
     army(a.army) &&
     spells(a.spells) &&
     list(a.artifacts, (id) => known(ARTIFACTS, id)) &&
+    (a.equipped===undefined || (Array.isArray(a.equipped) && validEquipment(a.artifacts,a.equipped))) &&
     list(a.visited, (n) => integer(n)) &&
     [a.atk, a.def, a.sp, a.kn, a.mana, a.move, a.xp].every((n) => Number.isFinite(n) && n >= 0) &&
     integer(a.level, 1) &&
@@ -308,6 +310,17 @@ export function decodeSave(raw: string) {
     const { savedAt, selected, routes, ...state } = JSON.parse(raw);
     const game = state as GameState;
     if (!valid(game)) return null;
+    // Older saves stacked every carried artifact. Keep all copies and
+    // fit the first item in each slot, including heroes waiting in taverns.
+    for(const hero of [...game.heroes,...game.players.flatMap(p=>p.fled)]) {
+      if(hero.equipped===undefined && hero.artifacts.length) {
+        hero.equipped=worn(hero);
+        if(hero.equipped.length<hero.artifacts.length) {
+          hero.move=Math.min(hero.move,maxMove(hero));
+          hero.mana=Math.min(hero.mana,maxMana(hero));
+        }
+      }
+    }
     // Legacy campaigns could have several Capitols. Retain the first per owner in save order.
     const capitals = new Set<number>();
     for (const town of game.towns) {

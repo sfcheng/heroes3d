@@ -33,7 +33,13 @@ const skills: SkillDef[] = [
 export const SKILL_LIST = skills;
 export const SKILLS: Record<string, SkillDef> = Object.fromEntries(skills.map((s) => [s.id, s]));
 
+export const SLOT_NAMES = {
+  head:'Head', neck:'Neck', weapon:'Main hand', offhand:'Off hand',
+  hands:'Hands', chest:'Chest', back:'Back', ring:'Finger', feet:'Feet', charm:'Belt',
+} as const;
+export type ArtifactSlot = keyof typeof SLOT_NAMES;
 export interface ArtifactDef {
+  slot: ArtifactSlot;
   id: string;
   name: string;
   desc: string;
@@ -47,18 +53,18 @@ export interface ArtifactDef {
 }
 
 const artifacts: ArtifactDef[] = [
-  { id: 'sword', name: 'Blade of Valor', desc: '+3 Attack', atk: 3 },
-  { id: 'shield', name: 'Aegis of the Bulwark', desc: '+3 Defense', def: 3 },
-  { id: 'helm', name: 'Crown of Insight', desc: '+2 Knowledge', kn: 2 },
-  { id: 'wand', name: 'Staff of Embers', desc: '+3 Spellpower', sp: 3 },
-  { id: 'boots', name: 'Boots of the Wayfarer', desc: '+4 tiles of movement', move: 400 },
-  { id: 'coin', name: "Gambler's Coin", desc: '+1 Luck', luck: 1 },
-  { id: 'banner', name: 'War Banner', desc: '+1 Morale', morale: 1 },
-  { id: 'ring', name: 'Ring of Might', desc: '+1 Attack, +1 Defense', atk: 1, def: 1 },
-  { id: 'amulet', name: 'Sage Amulet', desc: '+1 Spellpower, +1 Knowledge', sp: 1, kn: 1 },
-  { id: 'gauntlets', name: 'Ogre Gauntlets', desc: '+2 Attack', atk: 2 },
-  { id: 'mail', name: 'Dragonscale Mail', desc: '+4 Defense', def: 4 },
-  { id: 'tome', name: 'Tome of Storms', desc: '+2 Spellpower', sp: 2 },
+  { id: 'sword', slot: 'weapon', name: 'Blade of Valor', desc: '+3 Attack', atk: 3 },
+  { id: 'shield', slot: 'offhand', name: 'Aegis of the Bulwark', desc: '+3 Defense', def: 3 },
+  { id: 'helm', slot: 'head', name: 'Crown of Insight', desc: '+2 Knowledge', kn: 2 },
+  { id: 'wand', slot: 'weapon', name: 'Staff of Embers', desc: '+3 Spellpower', sp: 3 },
+  { id: 'boots', slot: 'feet', name: 'Boots of the Wayfarer', desc: '+4 tiles of movement', move: 400 },
+  { id: 'coin', slot: 'charm', name: "Gambler's Coin", desc: '+1 Luck', luck: 1 },
+  { id: 'banner', slot: 'back', name: 'War Banner', desc: '+1 Morale', morale: 1 },
+  { id: 'ring', slot: 'ring', name: 'Ring of Might', desc: '+1 Attack, +1 Defense', atk: 1, def: 1 },
+  { id: 'amulet', slot: 'neck', name: 'Sage Amulet', desc: '+1 Spellpower, +1 Knowledge', sp: 1, kn: 1 },
+  { id: 'gauntlets', slot: 'hands', name: 'Ogre Gauntlets', desc: '+2 Attack', atk: 2 },
+  { id: 'mail', slot: 'chest', name: 'Dragonscale Mail', desc: '+4 Defense', def: 4 },
+  { id: 'tome', slot: 'offhand', name: 'Tome of Storms', desc: '+2 Spellpower', sp: 2 },
 ];
 export const ARTIFACT_LIST = artifacts;
 export const ARTIFACTS: Record<string, ArtifactDef> = Object.fromEntries(artifacts.map((a) => [a.id, a]));

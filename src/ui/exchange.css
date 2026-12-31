@@ -19,6 +19,37 @@
   background: linear-gradient(90deg, transparent, #cc9d58);
 }
 .exchange .modal-title::after { transform: scaleX(-1); }
+.exchange-tabs {display:flex;justify-content:center;gap:8px;margin:0 0 12px}
+.exchange-tabs .btn {min-width:110px}
+.exchange-tabs [aria-pressed=true] {border-color:#fac960;background:#69481e;color:#fff2c6}
+.exchange .relic-bag {align-items:start;max-height:27vh}
+.exchange .bag-piece {width:84px;display:grid;gap:5px}
+.exchange .relic-info {top:0;bottom:auto}
+.exchange .relic-transfer {display:grid;justify-items:center;gap:3px}
+.exchange .relic-transfer .artifact-art {width:56px}
+.exchange .wearing .relic-transfer {border-color:#ca9f51;background:radial-gradient(#604426,#25180c)}
+.exchange .relic-transfer:is(:hover,:focus-visible) {border-color:#ffde8f;box-shadow:0 0 6px #ffc15699}
+.exchange .wearing small {color:#ffdf9c}
+.exchange .bag-piece .btn {min-width:0;padding:4px}
+.exchange.trading .exchange-controls {min-height:36px}
+.exchange.trading .modal-buttons,.modal:has(.loadout) .modal-buttons {
+  position:sticky;bottom:-1px;z-index:1;padding:7px 0;margin-top:4px;
+  background:linear-gradient(transparent,#19140f 14%,#19140f 88%,transparent);
+}
+@media(min-width:740px) {
+  .modal.exchange.trading {
+    width:min(900px,96vw);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:14px;
+    grid-template-areas:"title title" "tabs tabs" "first second" "hint hint" "actions actions";
+  }
+  .trading .modal-title {grid-area:title}
+  .trading .exchange-tabs {grid-area:tabs}
+  .trading .exchange-row:first-of-type {grid-area:first}
+  .trading .exchange-row:last-of-type {grid-area:second}
+  .trading .exchange-controls {grid-area:hint}
+  .trading .modal-buttons {grid-area:actions}
+  .trading .relic-bag {max-height:max(150px,calc(92vh - 286px));align-content:start}
+  .trading .exchange-row header {flex-wrap:wrap}
+}
 .exchange-row {
   border: 1px solid #7a5c32;
   border-radius: 6px;

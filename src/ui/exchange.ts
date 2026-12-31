@@ -1,7 +1,7 @@
 import { CREATURES } from '../data/creatures';
 import { armyCount, copyArmy, equipRelics, transferTroops } from '../game/rules';
-import { ARTIFACTS } from '../data/heroes';
-import { exchangeRelics, piecesHeld, relicSets } from '../game/relics';
+import { ARTIFACTS, SLOT_NAMES } from '../data/heroes';
+import { exchangeRelics, inSlot, piecesHeld, relicSets } from '../game/relics';
 import { artifactIcon,showArtifact } from './artifacts';
 import { PLAYER_COLORS, type Army, type Hero } from '../game/types';
 import { creaturePortrait, heroPortrait } from '../render/portraits';
@@ -12,7 +12,7 @@ import './exchange.css';
 type Picked = { side: number; slot: number };
 
 /** The two rows are drafts. Only confirming the exchange changes the heroes. */
-export function exchangeDialog(hero: Hero, friend: Hero | { name: string; army: Army }): Promise<void> {
+export function exchangeDialog(hero: Hero, friend: Hero | { name: string; army: Army }, startWithArtifacts=false): Promise<void> {
   return new Promise((resolve) => {
     const heroes: (Hero | typeof friend)[] = [hero, friend];
     const armies = heroes.map((h) => structuredClone(h.army));
@@ -65,54 +65,72 @@ export function exchangeDialog(hero: Hero, friend: Hero | { name: string; army: 
       return bag;
     });
     const showBags=h('button','btn small','Artifacts');
-    let trading=false;
-    if(trade?.draft.some(items=>items.length)) {
-      actions.prepend(showBags);
-      showBags.onclick=()=>{
-        trading=!trading;
-        select(null);
-        showBags.textContent=trading?'Troops':'Artifacts';
-        title.textContent=trading?'Exchange artifacts':'Exchange troops';
-        rows.forEach((row,i)=>{
-          row.querySelector<HTMLElement>('.army')!.hidden=trading;
-          bags[i].hidden=!trading;
-        });
-        if(trading) drawBags();
-        else render();
-      };
+    const showTroops=h('button','btn small','Troops');
+    if(trade) {
+      const tabs=h('div','exchange-tabs');
+      tabs.append(showTroops,showBags);
+      title.after(tabs);
+      showBags.onclick=()=>switchTab(true);
+      showTroops.onclick=()=>switchTab(false);
+    }
+    function switchTab(trading:boolean) {
+      box.classList.toggle('trading',trading);
+      select(null);
+      showTroops.setAttribute('aria-pressed',String(!trading));
+      showBags.setAttribute('aria-pressed',String(trading));
+      title.textContent=trading?'Exchange artifacts':'Exchange troops';
+      box.setAttribute('aria-label',title.textContent);
+      rows.forEach((row,i)=>{
+        row.querySelector<HTMLElement>('.army')!.hidden=trading;
+        bags[i].hidden=!trading;
+      });
+      if(trading) drawBags();
+      else render();
     }
 
     function drawBags() {
       if(!trade) return;
-      hint.textContent='Click to transfer · Inspect for set bonuses';
+      hint.textContent='Click to give · Swap matching slots';
       trade.draft.forEach((items,side)=>{
         const bag=bags[side];
+        const gear=trade.gear[side];
         bag.replaceChildren();
-        rows[side].querySelector('header span')!.textContent=items.length+' relics';
+        rows[side].querySelector('header span')!.textContent=gear.length+' worn · '+(items.length-gear.length)+' packed';
         items.forEach((id,index)=>{
-          const name=ARTIFACTS[id].name;
+          const {name,slot:bodyPart}=ARTIFACTS[id];
+          const equipped=gear.includes(id) && items.indexOf(id)===index;
+          const other=inSlot(trade.gear[1-side],bodyPart);
           const slot=h('button','relic-transfer',artifactIcon(id));
-          slot.title=name+' → '+heroes[1-side].name;
+          slot.append(h('small','',equipped?SLOT_NAMES[bodyPart]:'Backpack'));
+          slot.title=name+' → '+heroes[1-side].name+' · '+(other?'Backpack':SLOT_NAMES[bodyPart]);
           slot.setAttribute('aria-label',slot.title);
-          const inspect=()=>void showArtifact(id,undefined,items);
+          const inspect=()=>void showArtifact(id,undefined,gear,equipped);
           bindDetails(slot,inspect);
-          slot.onclick=()=>{
-            if(!trade.give(side,index))return;
+          const transfer=(swap:boolean)=>{
+            if(!(swap?trade.swap(side,id):trade.give(side,index))) return;
             sfx('click');
             accept.disabled=false;
             drawBags();
             (bag.querySelector<HTMLButtonElement>('.relic-transfer')??showBags).focus({preventScroll:true});
           };
+          slot.onclick=()=>transfer(false);
           const info=h('button','relic-info','i');
           info.setAttribute('aria-label','Inspect '+name);
           info.onclick=inspect;
-          const group=h('div','bag-piece');
+          const group=h('div','bag-piece'+(equipped?' wearing':''));
           group.append(slot,info);
+          if(equipped && other && other!==id) {
+            const swap=h('button','btn small','⇄ Swap');
+            swap.title=name+' ⇄ '+ARTIFACTS[other].name;
+            swap.setAttribute('aria-label',swap.title);
+            swap.onclick=()=>transfer(true);
+            group.append(swap);
+          }
           bag.append(group);
         });
         if (!items.length) bag.append(h('small','','No artifacts'));
         for(const set of relicSets) {
-          const n=piecesHeld(items,set);
+          const n=piecesHeld(gear,set);
           if(n>=2) bag.append(h('small','set-preview',set.name+' · '+set.pairLabel+(n===3?' · '+set.fullLabel:'')));
         }
       });
@@ -219,7 +237,7 @@ export function exchangeDialog(hero: Hero, friend: Hero | { name: string; army: 
       if (save) {
         heroes.forEach((leader, i) => copyArmy(leader.army, armies[i]));
         if(trade) heroes.forEach((leader,i)=>{
-          if('defId' in leader && leader.artifacts.join(',')!==trade.draft[i].join(',')) equipRelics(leader,trade.draft[i]);
+          if('defId' in leader) equipRelics(leader,trade.draft[i],trade.gear[i]);
         });
         sfx('pickup');
       }
@@ -247,7 +265,7 @@ export function exchangeDialog(hero: Hero, friend: Hero | { name: string; army: 
         }
       }
     };
-    render();
-    box.querySelector<HTMLButtonElement>('button:enabled')!.focus();
+    switchTab(!!trade && startWithArtifacts);
+    (startWithArtifacts && trade ? showBags : box.querySelector<HTMLButtonElement>('button:enabled')!).focus();
   });
 }

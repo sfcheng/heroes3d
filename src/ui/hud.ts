@@ -9,7 +9,7 @@ import { doorLabel, habitats, habitatGrowth, shrineRestriction } from '../game/s
 import { GUILD_RANKS, SCHOOLS, SPELLS, spellDesc } from '../data/spells';
 import { DOOR_COST } from '../game/path';
 import { CREATURES } from '../data/creatures';
-import { ARTIFACTS, HEROES } from '../data/heroes';
+import { ARTIFACTS, HEROES, SLOT_NAMES } from '../data/heroes';
 import { artifactIcon } from './artifacts';
 import { armyPower, BOAT_COST, dateOf, heroPower, heroStat, maxMana, maxMove, quantityWord, weekOf } from '../game/rules';
 import {
@@ -61,7 +61,7 @@ function describeTile(app: App, x: number, y: number): string | HTMLElement | nu
   }
   if (hero) {
     if (sel && hero !== sel)
-      return `<b>${hero.name}</b><br>⇄ ${g.canMeet(sel, hero) ? 'Exchange troops' : 'Meet to exchange troops'}`;
+      return `<b>${hero.name}</b><br>⇄ ${g.canMeet(sel, hero) ? 'Exchange' : 'Meet to exchange'} troops & artifacts`;
     return `<b>${hero.name}</b><br>Level ${hero.level} ${hero.cls}`;
   }
   const o = g.objAt(x, y);
@@ -98,7 +98,7 @@ function describeTile(app: App, x: number, y: number): string | HTMLElement | nu
     }
     case 'artifact': {
       const item = ARTIFACTS[o.artifact!];
-      return `<div class="artifact-tip">${artifactIcon(item.id)}<div><b>${item.name}</b><small>${item.desc}</small></div></div>`;
+      return `<div class="artifact-tip">${artifactIcon(item.id)}<div><b>${item.name}</b><small>${SLOT_NAMES[item.slot]} · ${item.desc}</small></div></div>`;
     }
     case 'statStone': {
       const stat = o.stat!;

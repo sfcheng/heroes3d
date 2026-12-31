@@ -10,6 +10,7 @@ import { objective, payContract, offers } from './expeditions';
 import { deliverCaravans } from './caravans';
 import { chronicle } from './chronicle';
 import { MINE_NAMES } from './atlas';
+import { acquireArtifacts } from './relics';
 import { beaconName, TRIBUTE, updateDominion } from './beacons';
 import { awardPrize, markPrize, prizeLabel } from './hunt';
 import type { BattleResult, BattleSetup } from './combat';
@@ -647,7 +648,7 @@ export class Game {
       }
       case 'artifact': {
         const a = ARTIFACTS[obj.artifact!];
-        hero.artifacts.push(a.id);
+        acquireArtifacts(hero,[a.id]);
         if (this.isHuman(hero.owner)) chronicle(s,'relic',obj,a.name,hero.name);
         this.rewardExpedition(hero,obj);
         this.removeObj(obj);
@@ -773,7 +774,7 @@ export class Game {
       // The committed result already emptied fleeing armies and preserved paid survivors.
       s.players[h.owner].fled.push(h);
     } else if (victor) {
-      victor.artifacts.push(...h.artifacts);
+      acquireArtifacts(victor,h.artifacts);
     }
   }
 

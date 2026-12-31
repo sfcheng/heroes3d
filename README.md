@@ -40,7 +40,11 @@ A red alert on a town marks a sighted enemy field hero within ten tiles on the s
 
 With at least two towns, open a **Marketplace → Send caravan** in the sending town. Select a friendly destination, choose recruits and review the invoice. Fill prioritizes higher tiers. The town charges recruitment and freight at dispatch. Each 30 tiles or fraction costs one day, plus a day for crossing layers. Freight is 150 gold per day. Inspect the queue in **Kingdom**. At dawn, troops merge into the destination garrison or its stationed hero. Excess stacks wait for space. A lost destination sends the caravan home or to another friendly town.
 
-Meet a friendly hero or use Exchange between visiting and stationed heroes. Select **Artifacts** to pass items between them. Confirm to commit both equipment and troop changes. Two different items from a set activate the first bonus. A third adds the final bonus. Duplicates do not advance a set.
+Open **Hero (H) → Equipment** to change gear. Select a backpack item or drag it to the matching slot or diamond on the figure. Select worn gear or its diamond to pack it. Preview stat changes and confirm to apply. New items automatically fill empty slots. Your backpack holds spare copies and conflicting items. Only equipped pieces grant bonuses. Loading an older save equips the first item for each slot.
+
+The sword and staff share the main hand. The shield and tome share the off hand. The crown, amulet, mail, gauntlets, boots, banner, ring and coin occupy the head, neck, chest, hands, feet, back, finger and belt respectively.
+
+Meet a friendly hero or use Exchange between visiting and stationed heroes. Select **Artifacts** to give items or **Swap** to trade equipped pieces in the same slot. The hero sheet also offers **Trade** when both heroes are together. Confirm commits both equipment and troop changes. Two equipped pieces from a set activate the first bonus. A third adds the final bonus.
 
 | Set | Pair | Additional bonus at three |
 | --- | --- | --- |

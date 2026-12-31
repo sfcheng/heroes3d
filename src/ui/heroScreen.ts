@@ -1,6 +1,8 @@
 import type { App } from '../app';
-import { artifactButton } from './artifacts';
-import { piecesHeld, relicSets } from '../game/relics';
+import { artifactIcon } from './artifacts';
+import { worn } from '../game/relics';
+import { manageEquipment } from './equipment';
+import { exchangeDialog } from './exchange';
 import { heroLuck, heroMorale, heroStat, maxMana, maxMove, xpForLevel } from '../game/rules';
 import { STAT_NAMES, type Hero } from '../game/types';
 import { creaturePortrait, heroPortrait } from '../render/portraits';
@@ -68,15 +70,30 @@ export function openHeroScreen(app: App, hero: Hero): Promise<void> {
         <h4>Army <small>click two slots to swap or merge them · Shift-click splits a stack in half</small></h4>`;
       const skills = box.querySelector('.known-skills')!;
       const artifacts = box.querySelector('.artifact-list')!;
-      for(const set of relicSets) {
-        const held=piecesHeld(hero.artifacts,set);
-        if(!held) continue;
-        const heading=h('div',held>=2?'set-heading ok':'set-heading',set.name+' · '+held+'/3');
-        if(held>=2) heading.append(h('small','',set.pairLabel+(held===3?' · '+set.fullLabel:'')));
-        artifacts.append(heading);
-        for(const id of hero.artifacts) if(set.pieces.includes(id)) artifacts.append(artifactButton(id,hero.artifacts));
+      const gear=worn(hero);
+      const manage=h('button','hero-book gear-link',artifactIcon(gear[0]??hero.artifacts[0]??'mail')+
+        '<span>Equipment<small>'+gear.length+' worn · '+(hero.artifacts.length-gear.length)+' packed</small></span>');
+      manage.onclick=async()=>{
+        await manageEquipment(hero);
+        render();
+        box.querySelector<HTMLButtonElement>('.gear-link')?.focus({preventScroll:true});
+      };
+      artifacts.append(manage);
+      const town=app.game.townAt(hero.x,hero.y);
+      for(const friend of app.game.heroesOf(hero.owner)) {
+        if(friend===hero) continue;
+        const inTown=town && [app.game.visitingHero(town),app.game.townHero(town)].includes(friend);
+        if(!inTown && !app.game.canMeet(hero,friend)) continue;
+        const trade=h('button','btn small trade-link');
+        trade.textContent='⇄ Trade · '+friend.name;
+        trade.onclick=async()=>{
+          await exchangeDialog(hero,friend,true);
+          picked=-1;
+          render();
+          box.querySelector<HTMLButtonElement>('.trade-link')?.focus({preventScroll:true});
+        };
+        artifacts.append(trade);
       }
-      if (!artifacts.childElementCount) artifacts.append(h('span', 'muted', 'None'));
       for (const [id, rank] of Object.entries(hero.skills)) skills.append(learnedSkill(id, rank));
       if (!skills.childElementCount) skills.append(h('span', 'muted', 'None'));
       box.append(armyRow(hero.army, (i, e) => {

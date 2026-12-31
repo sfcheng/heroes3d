@@ -1,6 +1,6 @@
 import { CREATURES } from '../data/creatures';
 import { ARTIFACTS, type ArtifactDef } from '../data/heroes';
-import { setBonus, type BonusKey } from './relics';
+import { fillSlots, setBonus, validEquipment, worn, type BonusKey } from './relics';
 import { ARMY_SLOTS, type Army, type Cost, type Hero, type Resources, type StatId, RES_IDS } from './types';
 
 export const emptyArmy = (): Army => new Array(ARMY_SLOTS).fill(null);
@@ -47,19 +47,23 @@ export function transferTroops(from: Army, i: number, to: Army, j: number, count
 }
 
 export function artifactBonus(h: Hero, k: BonusKey): number {
-  let v = setBonus(h.artifacts,k);
-  for (const id of h.artifacts) v += (ARTIFACTS[id] as ArtifactDef)[k] ?? 0;
+  const gear=worn(h);
+  let v = setBonus(gear,k);
+  for (const id of gear) v += (ARTIFACTS[id] as ArtifactDef)[k] ?? 0;
   return v;
 }
 
 export const heroStat = (h: Hero, s: StatId) => h[s] + artifactBonus(h, s);
 
 /** Moving a relic can lower capacity. Never refill mana or movement by passing it back. */
-export function equipRelics(hero:Hero,items:string[]) {
+export function equipRelics(hero:Hero,items:string[],gear=fillSlots(items)) {
+  if(!validEquipment(items,gear)) return false;
   const manaCap=maxMana(hero), moveCap=maxMove(hero);
   hero.artifacts = items.slice();
+  hero.equipped = gear.slice();
   if (maxMana(hero)<manaCap) hero.mana = Math.min(hero.mana,maxMana(hero));
   if (maxMove(hero)<moveCap) hero.move = Math.min(hero.move,maxMove(hero));
+  return true;
 }
 export const heroLuck = (h: Hero) => (h.skills.luck ?? 0) + artifactBonus(h, 'luck');
 export const heroMorale = (h: Hero) => (h.skills.leadership ?? 0) + artifactBonus(h, 'morale');

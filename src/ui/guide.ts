@@ -8,7 +8,7 @@ import { FLANK } from '../game/combat';
 
 const pages = {
   Adventure: [
-    [upgradeIcon('luck'), 'Relic sets', 'Two or three different pieces grant a set bonus. Meet a friendly hero or station one in town to exchange artifacts. Confirm to apply.'],
+    [upgradeIcon('luck'), 'Equipment', 'Click an artifact or drag it onto its matching diamond. Only worn items grant bonuses. Meet a friendly hero to trade or swap gear.', 'H'],
     [spellIcon('fly'), 'Strategic map', 'Zoom with the wheel, drag to pan and filter explored sites. Locate moves the camera. Plan route sets a destination without moving.', 'G'],
     [upgradeIcon('luck'), 'Journal', 'Choose a weekly contract to show known sites. Click a site to preview a route. Under History, click an event to locate it without changing your route.', 'J'],
     [upgradeIcon('leadership'), 'Royal edicts', 'Open Kingdom to choose a daily bonus. Public Works is active at the start. Change once per week and revise freely until dawn.', 'K'],
